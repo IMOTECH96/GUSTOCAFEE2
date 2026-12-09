@@ -32,6 +32,7 @@ interface BlendConfig extends BlendAssetInput {
   productUrl: string;
   variantId: number | null;
   variantAmbiguous: boolean;
+  variantInvalid?: boolean;
   priceCents: number;
   available: boolean;
   productLinked: boolean;
@@ -45,9 +46,6 @@ interface ExperiencePayload {
   introEnabled: boolean;
   introVideoUrl: string;
   autoplayDefault: boolean;
-  bundleDiscountActive: boolean;
-  bundleTargetPriceCents: number;
-  bundleSavingsCents: number;
   designMode: boolean;
 }
 
@@ -82,6 +80,8 @@ class GustoExperienceController {
   private timers: number[] = [];
   private observers: IntersectionObserver[] = [];
   private cleanups: Array<() => void> = [];
+  private sectionObservers: IntersectionObserver[] = [];
+  private sectionCleanups: Array<() => void> = [];
   private runningAnims: Animation[] = [];
 
   private activeIndex: number;
@@ -192,6 +192,46 @@ class GustoExperienceController {
     );
   }
 
+  private addSectionListener<K extends keyof WindowEventMap>(
+    target: EventTarget | null,
+    type: string,
+    listener: (ev: Event) => void,
+    options?: boolean | AddEventListenerOptions
+  ) {
+    if (!target) return;
+    target.addEventListener(type, listener, options);
+    this.sectionCleanups.push(() => target.removeEventListener(type, listener, options));
+  }
+
+  private clearSectionBindings() {
+    this.sectionObservers.forEach((o) => o.disconnect());
+    this.sectionObservers = [];
+    this.sectionCleanups.forEach((fn) => fn());
+    this.sectionCleanups = [];
+  }
+
+  refreshSections() {
+    if (this.destroyed) return;
+    this.clearSectionBindings();
+    this.queryDom();
+    if (!this.heroEl) {
+      this.destroy();
+      return;
+    }
+    this.bindHeroControls();
+    this.bindInsideControls();
+    this.bindShopSection();
+    this.bindRangeBuilder();
+    if (this.assets) {
+      this.populateHeroBits(this.assets.bitUrls);
+      this.populateStormPieces(this.assets.bitUrls);
+      this.updatePouchImages(this.assets);
+    } else {
+      this.renderRangeSlots();
+    }
+    this.stage?.resize(window.innerWidth, window.innerHeight);
+  }
+
   queryDom() {
     this.canvasEl = document.getElementById('gl') as HTMLCanvasElement | null;
     this.heroEl = document.getElementById('flavors');
@@ -232,17 +272,6 @@ class GustoExperienceController {
     );
 
     this.rangeEl = document.getElementById('range');
-    if (this.rangeEl) {
-      if (this.rangeEl.dataset.bundleDiscountActive !== undefined) {
-        this.payload.bundleDiscountActive = this.rangeEl.dataset.bundleDiscountActive === 'true';
-      }
-      if (this.rangeEl.dataset.bundleTargetPriceCents) {
-        const parsed = Number(this.rangeEl.dataset.bundleTargetPriceCents);
-        if (Number.isFinite(parsed) && parsed > 0) {
-          this.payload.bundleTargetPriceCents = parsed;
-        }
-      }
-    }
     this.navEl = document.querySelector('.site-nav');
     this.basketEl = document.querySelector('.nav-basket');
   }
@@ -799,11 +828,11 @@ class GustoExperienceController {
   }
 
   private bindHeroControls() {
-    this.playBtn?.addEventListener('click', () => {
+    this.addSectionListener(this.playBtn, 'click', () => {
       this.goToSlot(this.anim.target + 1);
     });
 
-    this.autoBtn?.addEventListener('click', () => {
+    this.addSectionListener(this.autoBtn, 'click', () => {
       this.anim.lastInteraction = performance.now();
       this.autoplay = !this.autoplay;
       this.updateAutoplayBtn();
@@ -919,10 +948,12 @@ class GustoExperienceController {
       }
     };
 
-    hitEl.addEventListener('pointerdown', onDown);
-    this.addWinListener('pointermove', onMove);
-    this.addWinListener('pointerup', (e) => finishDrag(e, false));
-    this.addWinListener('pointercancel', (e) => finishDrag(e, true));
+    this.addSectionListener(hitEl, 'pointerdown', onDown as EventListener);
+    this.addSectionListener(window, 'pointermove', onMove as EventListener);
+    this.addSectionListener(window, 'pointerup', ((e: PointerEvent) =>
+      finishDrag(e, false)) as EventListener);
+    this.addSectionListener(window, 'pointercancel', ((e: PointerEvent) =>
+      finishDrag(e, true)) as EventListener);
   }
 
   private updateInsideStepUI(stepIdx: number, blendName: string, stepChanged: boolean) {
@@ -996,7 +1027,7 @@ class GustoExperienceController {
     this.inFrontEl
       ?.querySelectorAll<HTMLButtonElement>('[data-inside-step]')
       .forEach((btn) => {
-        btn.addEventListener('click', () => {
+        this.addSectionListener(btn, 'click', () => {
           const stepIdx = Number(btn.dataset.insideStep || 0);
           if (!this.insideEl) return;
           const vh = window.innerHeight;
@@ -1036,13 +1067,13 @@ class GustoExperienceController {
         { threshold: 0.18 }
       );
       obs.observe(this.shopEl);
-      this.observers.push(obs);
+      this.sectionObservers.push(obs);
     }
 
     const finePointer = window.matchMedia?.('(pointer: fine)').matches;
 
     this.shopEl.querySelectorAll<HTMLElement>('[data-shop-card]').forEach((card, idx) => {
-      card.addEventListener('pointermove', (e) => {
+      this.addSectionListener(card, 'pointermove', ((e: PointerEvent) => {
         if (!finePointer || this.reducedMotion) return;
         const rect = card.getBoundingClientRect();
         const x = (e.clientX - rect.left) / rect.width - 0.5;
@@ -1051,15 +1082,15 @@ class GustoExperienceController {
         card.style.transform = `translateY(-8px) rotateX(${-y * 12}deg) rotateY(${x * 12}deg)`;
         card.style.boxShadow = '0 24px 40px -18px rgba(40, 30, 20, 0.35)';
         this.anim.cardHover = { idx, tx: x, ty: y };
-      });
+      }) as EventListener);
 
-      card.addEventListener('pointerleave', () => {
+      this.addSectionListener(card, 'pointerleave', () => {
         card.style.transform = '';
         card.style.boxShadow = 'none';
         this.anim.cardHover = { idx: null, tx: 0, ty: 0 };
       });
 
-      card.addEventListener('click', (e) => {
+      this.addSectionListener(card, 'click', (e) => {
         if ((e.target as HTMLElement).closest('a, button')) return;
         if (idx === this.activeIndex) {
           this.anim.poke = { active: true, start: performance.now() };
@@ -1077,10 +1108,10 @@ class GustoExperienceController {
       });
 
       const addBtn = card.querySelector<HTMLButtonElement>('[data-shop-add]');
-      addBtn?.addEventListener('click', async (e) => {
+      this.addSectionListener(addBtn, 'click', (async (e: Event) => {
         e.stopPropagation();
         const blend = this.payload.blends[idx];
-        if (!blend || !blend.productLinked || !blend.variantId || !blend.available || addBtn.disabled) {
+        if (!blend || !blend.productLinked || !blend.variantId || !blend.available || !addBtn || addBtn.disabled) {
           return;
         }
         if (errorBox) errorBox.hidden = true;
@@ -1109,7 +1140,7 @@ class GustoExperienceController {
         } finally {
           addBtn.disabled = false;
         }
-      });
+      }) as EventListener);
     });
   }
 
@@ -1170,15 +1201,10 @@ class GustoExperienceController {
       chosenBlends.length === 3 &&
       chosenBlends.every((b) => b.productLinked && b.variantId && b.available);
 
+    // Always show the real sum of selected Shopify variants (verified discounts apply natively in Shopify cart/checkout)
     const sumCents = chosenBlends.reduce((acc, b) => acc + (b.priceCents || 0), 0);
-    const displayPriceCents =
-      this.payload.bundleDiscountActive &&
-      remaining === 0 &&
-      this.payload.bundleTargetPriceCents > 0
-        ? this.payload.bundleTargetPriceCents
-        : sumCents;
     const formattedPrice = window.GustoTheme
-      ? window.GustoTheme.formatMoney(displayPriceCents)
+      ? window.GustoTheme.formatMoney(sumCents)
       : '';
 
     if (buyBtn && !this.rangeSubmitting) {
@@ -1191,7 +1217,7 @@ class GustoExperienceController {
         }`;
       } else if (!allValidShopify) {
         buyBtn.disabled = true;
-        buyBtn.innerHTML = `<span>Produkte im Admin verknüpfen</span>`;
+        buyBtn.innerHTML = `<span>Varianten im Admin prüfen</span>`;
       } else {
         buyBtn.disabled = false;
         buyBtn.innerHTML = `<span>In den Warenkorb</span><span class="buy-price tabular-nums">${formattedPrice}</span>`;
@@ -1247,9 +1273,9 @@ class GustoExperienceController {
       { threshold: 0.3 }
     );
     obs.observe(this.rangeEl);
-    this.observers.push(obs);
+    this.sectionObservers.push(obs);
 
-    this.rangeEl.addEventListener('click', async (e) => {
+    this.addSectionListener(this.rangeEl, 'click', (async (e: Event) => {
       const target = e.target as HTMLElement;
       const rem = target.closest<HTMLElement>('[data-remove-slot]');
       if (rem) {
@@ -1332,7 +1358,7 @@ class GustoExperienceController {
           }
         }
       }
-    });
+    }) as EventListener);
   }
 
   private bindWheelAndKeys() {
@@ -1810,6 +1836,7 @@ class GustoExperienceController {
     cancelAnimationFrame(this.glideRaf);
     this.timers.forEach((t) => window.clearTimeout(t));
     this.timers = [];
+    this.clearSectionBindings();
     this.observers.forEach((o) => o.disconnect());
     this.observers = [];
     this.runningAnims.forEach((a) => a.cancel());
@@ -1823,6 +1850,15 @@ class GustoExperienceController {
 }
 
 let activeController: GustoExperienceController | null = null;
+
+function isHeroSectionElement(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  if (el.matches('[data-gusto-3d-root]') || Boolean(el.querySelector('[data-gusto-3d-root]'))) {
+    return true;
+  }
+  const heroRoot = document.querySelector('[data-gusto-3d-root]');
+  return Boolean(heroRoot && el.contains(heroRoot));
+}
 
 function bootExperience() {
   if (activeController) {
@@ -1850,21 +1886,41 @@ if (document.readyState === 'loading') {
   bootExperience();
 }
 
-// Shopify Theme Editor Lifecycle Handlers
-document.addEventListener('shopify:section:unload', () => {
-  if (activeController) {
-    activeController.destroy();
-    activeController = null;
+// Shopify Theme Editor Lifecycle Handlers scoped strictly to affected sections
+document.addEventListener('shopify:section:unload', (e) => {
+  const target = e.target as HTMLElement | null;
+  if (isHeroSectionElement(target)) {
+    if (activeController) {
+      activeController.destroy();
+      activeController = null;
+    }
+    return;
+  }
+
+  requestAnimationFrame(() => {
+    if (!document.querySelector('[data-gusto-3d-root]')) {
+      if (activeController) {
+        activeController.destroy();
+        activeController = null;
+      }
+      return;
+    }
+    activeController?.refreshSections();
+  });
+});
+
+document.addEventListener('shopify:section:load', (e) => {
+  const target = e.target as HTMLElement | null;
+  if (isHeroSectionElement(target) || !activeController) {
+    clearProcessedAssetsCache();
+    bootExperience();
+  } else {
+    activeController.refreshSections();
   }
 });
 
-document.addEventListener('shopify:section:load', () => {
-  clearProcessedAssetsCache();
-  bootExperience();
-});
-
 document.addEventListener('shopify:section:reorder', () => {
-  activeController?.queryDom();
+  activeController?.refreshSections();
 });
 
 document.addEventListener('shopify:block:select', (e) => {

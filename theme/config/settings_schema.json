@@ -46,7 +46,7 @@
     "settings": [
       {
         "type": "paragraph",
-        "content": "Verknüpfen Sie hier die 5 Hauptprodukte für das 3D-Karussell, den Story-Bereich, die Shop-Karten und den 3er-Pack-Konfigurator. Optional können Sie die Metafelder custom.gusto_color, custom.gusto_roast_subtitle, custom.gusto_ingredients, custom.gusto_3d_front_image, custom.gusto_3d_back_image und custom.gusto_1kg_variant_id am Produkt pflegen."
+        "content": "Verknüpfen Sie hier die 5 Hauptprodukte für das 3D-Karussell, den Story-Bereich, die Shop-Karten und den 3er-Pack-Konfigurator. Optional können Sie die Metafelder custom.gusto_color, custom.gusto_roast_subtitle, custom.gusto_ingredients, custom.gusto_3d_front_image, custom.gusto_3d_back_image, custom.gusto_1kg_variant_id und custom.gusto_barcode am Produkt pflegen."
       },
       {
         "type": "header",
@@ -111,8 +111,7 @@
       {
         "type": "text",
         "id": "blend_1_barcode",
-        "label": "EAN / Barcode-Hinweis für generierte Rückseite",
-        "default": "4 260812 40009"
+        "label": "Optional: bestätigte GTIN/EAN (sonst ausgeblendet)"
       },
       {
         "type": "header",
@@ -177,8 +176,7 @@
       {
         "type": "text",
         "id": "blend_2_barcode",
-        "label": "EAN / Barcode-Hinweis",
-        "default": "4 260812 40019"
+        "label": "Optional: bestätigte GTIN/EAN (sonst ausgeblendet)"
       },
       {
         "type": "header",
@@ -243,8 +241,7 @@
       {
         "type": "text",
         "id": "blend_3_barcode",
-        "label": "EAN / Barcode-Hinweis",
-        "default": "4 260812 40029"
+        "label": "Optional: bestätigte GTIN/EAN (sonst ausgeblendet)"
       },
       {
         "type": "header",
@@ -309,8 +306,7 @@
       {
         "type": "text",
         "id": "blend_4_barcode",
-        "label": "EAN / Barcode-Hinweis",
-        "default": "4 260812 40039"
+        "label": "Optional: bestätigte GTIN/EAN (sonst ausgeblendet)"
       },
       {
         "type": "header",
@@ -375,8 +371,7 @@
       {
         "type": "text",
         "id": "blend_5_barcode",
-        "label": "EAN / Barcode-Hinweis",
-        "default": "4 260812 40049"
+        "label": "Optional: bestätigte GTIN/EAN (sonst ausgeblendet)"
       }
     ]
   },

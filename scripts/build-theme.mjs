@@ -209,6 +209,12 @@ function validateTheme() {
         errors.push(`Missing en.json key '${m[1]}' referenced in ${rel}`);
       }
     }
+
+    // Check boolean default filters use allow_false: true
+    const boolDefaultMatches = content.matchAll(/\|\s*default:\s*(true|false)\b(?![^}]*allow_false\s*:\s*true)/g);
+    for (const m of boolDefaultMatches) {
+      errors.push(`Boolean default filter in ${rel} must include 'allow_false: true': ${m[0]}`);
+    }
   }
 
   // 4. Verify section types in templates and section groups exist
@@ -231,13 +237,21 @@ function validateTheme() {
     }
   }
 
-  // 5. Inspect built bundles for stray dev/server references
+  // 5. Inspect built bundles and non-asset theme files for stray dev/server references or mock barcodes
   for (const bundle of ['gusto-theme.js', 'gusto-experience.js', 'gusto-theme.css']) {
     const text = fs.readFileSync(path.join(ASSETS_DIR, bundle), 'utf8');
-    for (const forbidden of ['@google/genai', '/src/assets/', 'express']) {
+    for (const forbidden of ['@google/genai', '/src/assets/', 'express', '4 260812 400', 'resources[limit]=24']) {
       if (text.includes(forbidden)) {
         errors.push(`Bundle ${bundle} unexpectedly contains '${forbidden}'`);
       }
+    }
+  }
+
+  for (const file of [...liquidFiles, ...jsonFiles]) {
+    const rel = path.relative(THEME_DIR, file);
+    const text = fs.readFileSync(file, 'utf8');
+    if (text.includes('4 260812 400')) {
+      errors.push(`Theme file ${rel} unexpectedly contains synthetic mock barcode`);
     }
   }
 

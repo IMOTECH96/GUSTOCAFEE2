@@ -476,40 +476,43 @@ function createProceduralBackCanvas(
     ctx.fillText(line, W * 0.5, H * (0.652 + i * 0.023));
   });
 
-  const bw = W * 0.44;
-  const bh = H * 0.088;
-  const bx = (W - bw) / 2;
-  const by = H * 0.74;
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  drawRoundedRect(ctx, bx, by, bw, bh, 0.02 * W);
-  ctx.fill();
+  const confirmedBarcode = blend.barcodeText?.trim() || '';
+  if (confirmedBarcode) {
+    const bw = W * 0.44;
+    const bh = H * 0.088;
+    const bx = (W - bw) / 2;
+    const by = H * 0.74;
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    drawRoundedRect(ctx, bx, by, bw, bh, 0.02 * W);
+    ctx.fill();
 
-  let seed = 42 + blend.index * 19;
-  const nextRand = () => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    return seed / 0x7fffffff;
-  };
-  let curX = bx + bw * 0.1;
-  const endX = bx + bw * 0.9;
-  ctx.fillStyle = '#1d1a22';
-  while (curX < endX - 2) {
-    const barW = 1.5 + nextRand() * 3.5;
-    const gap = 1.5 + nextRand() * 3.2;
-    if (curX + barW < endX) {
-      ctx.fillRect(curX, by + bh * 0.16, barW, bh * 0.52);
+    let seed = 42 + blend.index * 19;
+    const nextRand = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    };
+    let curX = bx + bw * 0.1;
+    const endX = bx + bw * 0.9;
+    ctx.fillStyle = '#1d1a22';
+    while (curX < endX - 2) {
+      const barW = 1.5 + nextRand() * 3.5;
+      const gap = 1.5 + nextRand() * 3.2;
+      if (curX + barW < endX) {
+        ctx.fillRect(curX, by + bh * 0.16, barW, bh * 0.52);
+      }
+      curX += barW + gap;
     }
-    curX += barW + gap;
+    ctx.font = `400 ${Math.round(0.026 * W)}px "DM Mono", monospace`;
+    ctx.fillText(confirmedBarcode, W * 0.5, by + bh * 0.83);
   }
-  ctx.font = `400 ${Math.round(0.026 * W)}px "DM Mono", monospace`;
-  ctx.fillText(
-    blend.barcodeText || `4 260812 400${blend.index}9`,
-    W * 0.5,
-    by + bh * 0.83
-  );
 
   ctx.fillStyle = ink;
   ctx.font = `500 ${Math.round(0.036 * W)}px "DM Mono", monospace`;
-  ctx.fillText(blend.footerStamp || 'TROMMELRÖSTUNG · ITALIEN', W * 0.5, H * 0.892);
+  ctx.fillText(
+    blend.footerStamp || 'TROMMELRÖSTUNG · ITALIEN',
+    W * 0.5,
+    confirmedBarcode ? H * 0.892 : H * 0.82
+  );
 
   return canvas;
 }

@@ -46,7 +46,7 @@
         currency: {{ cart.currency.iso_code | json }},
         locale: {{ request.locale.iso_code | json }},
         designMode: {{ request.design_mode | json }},
-        showShippingBar: {{ settings.show_shipping_bar | default: false | json }},
+        showShippingBar: {{ settings.show_shipping_bar | default: false, allow_false: true | json }},
         freeShippingThresholdCents: {{ settings.free_shipping_threshold_cents | default: 10000 | json }}
       };
     </script>

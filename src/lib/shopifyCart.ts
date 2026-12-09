@@ -204,6 +204,95 @@ export function aggregateBundleItems(
   return Array.from(grouped.values());
 }
 
+export const PREDICTIVE_SEARCH_MAX_LIMIT = 10;
+
+export interface PredictiveSearchProduct {
+  id: number;
+  title: string;
+  handle: string;
+  vendor?: string;
+  type?: string;
+  url: string;
+  image?: string;
+  featured_image?: { url?: string };
+  price?: string | number;
+  price_min?: string | number;
+  available?: boolean;
+}
+
+export function buildPredictiveSearchUrl(
+  query: string,
+  limit = PREDICTIVE_SEARCH_MAX_LIMIT,
+  rootOverride?: string
+): string {
+  const safeLimit = Math.max(1, Math.min(PREDICTIVE_SEARCH_MAX_LIMIT, Math.floor(limit)));
+  return shopifyRoute(
+    `search/suggest.json?q=${encodeURIComponent(query.trim())}&resources[type]=product&resources[limit]=${safeLimit}&resources[options][unavailable_products]=show`,
+    rootOverride
+  );
+}
+
+export function buildStoreSearchPageUrl(query: string, rootOverride?: string): string {
+  return shopifyRoute(`search?q=${encodeURIComponent(query.trim())}&type=product`, rootOverride);
+}
+
+export async function fetchPredictiveSearchProducts(
+  query: string,
+  options: { limit?: number; root?: string; fetchImpl?: typeof fetch } = {}
+): Promise<PredictiveSearchProduct[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const fetchFn = options.fetchImpl || globalThis.fetch.bind(globalThis);
+  const url = buildPredictiveSearchUrl(trimmed, options.limit, options.root);
+
+  let resp: Response;
+  try {
+    resp = await fetchFn(url, { headers: { Accept: 'application/json' } });
+  } catch {
+    throw new ShopifyCartError('Netzwerkfehler bei der Shop-Suche.', 0);
+  }
+
+  let data: unknown = null;
+  try {
+    data = await resp.json();
+  } catch {
+    data = null;
+  }
+
+  if (!resp.ok) {
+    throw extractShopifyError(
+      data,
+      `Suche im Shop fehlgeschlagen (${resp.status}).`,
+      resp.status
+    );
+  }
+
+  const parsed = data as {
+    resources?: { results?: { products?: PredictiveSearchProduct[] } };
+  } | null;
+  return Array.isArray(parsed?.resources?.results?.products)
+    ? parsed!.resources!.results!.products!
+    : [];
+}
+
+export function findMatchingVariant<T extends { options: string[] }>(
+  variants: T[],
+  chosenOptions: string[]
+): T | null {
+  if (!Array.isArray(variants) || variants.length === 0) return null;
+  if (chosenOptions.length === 0) {
+    return variants.length === 1 ? variants[0] : null;
+  }
+  return (
+    variants.find(
+      (v) =>
+        Array.isArray(v.options) &&
+        v.options.length >= chosenOptions.length &&
+        chosenOptions.every((opt, idx) => v.options[idx] === opt)
+    ) || null
+  );
+}
+
 export function extractShopifyError(payload: unknown, fallback: string, status = 0): ShopifyCartError {
   if (payload && typeof payload === 'object') {
     const obj = payload as Record<string, unknown>;

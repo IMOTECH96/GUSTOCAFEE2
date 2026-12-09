@@ -17,10 +17,12 @@ Dieses Dokument beschreibt die vollständige Umstellung der interaktiven **Gusto
 ### Architekturentscheidungen im Detail
 - **Keine leere SPA / kein Iframe:** Navigation, Hero-Typografie, Shop-Karten, 3er-Pack-Auswahl, Produktseiten, Kollektionen, Warenkorb, Suche und CMS-Seiten werden direkt über Liquid und JSON-Templates gerendert.
 - **Eine einzige Warenkorb-Quelle:** Alle Warenkorb-Aktionen (`+` auf Shop-Karten, 3er-Pack-Konfigurator, Katalog-Modal, Produktformular, Drawer und `/cart`) laufen ausschließlich über einen gemeinsamen `ShopifyCartClient` gegen `window.Shopify.routes.root` (`/cart.js`, `/cart/add.js`, `/cart/change.js`).
+- **Predictive Search & `/search`-Fallback:** Die Live-Suche im Katalog-Modal ruft `/search/suggest.json` mit gültigem Shopify-Limit (`resources[limit]=10`) auf, kennzeichnet Ergebnisse klar als Vorschläge („Vorschläge (max. 10)“) und verlinkt direkt auf die vollständige Store-Suche (`/search?q=...&type=product`).
 - **3D-Stage nur auf der Startseite:** `gusto-experience.js` (inkl. `three`) wird in `theme/layout/theme.liquid` ausschließlich geladen, wenn `template.name == 'index'`. Unterseiten bleiben schlank.
+- **Gezielte Theme-Editor-Events:** `shopify:section:unload` zerstört das WebGL-Canvas nur dann, wenn die Hero-Section (`[data-gusto-3d-root]`) selbst entladen wird; beim Neuladen oder Verschieben anderer Sections werden lediglich Section-Listener sauber erneuert.
+- **Exakte Liquid-Bool-Filter (`allow_false: true`):** Alle booleschen Settings (`intro_enabled`, `autoplay_default`, `cutoutBackground`, `show_shipping_bar`) verwenden `| default: ..., allow_false: true`, damit `false` im Theme-Editor zuverlässig erhalten bleibt.
 - **`flyToCart` erst nach Bestätigung:** Flug-Animation und Warenkorb-Badge-Bump starten erst nach erfolgreicher HTTP-200-Antwort von `/cart/add.js`. Bei 422-Bestandsfehlern wird direkt am jeweiligen Bereich eine Fehlermeldung eingeblendet.
-- **Transparente PNGs & CORS-Support:** `assetProcessor.ts` erkennt bereits freigestellte PNGs anhand der Rand-Transparenz und schneidet keine hellen Verpackungsränder weg; für Shopify-CDN-Bilder existiert ein CORS-`fetch()`→`Blob`-Fallback, sowie ein Marken-Platzhalter falls ein Bild blockiert ist.
-- **Rückseiten-Texturen:** Wenn im Theme-Editor oder Metafeld `custom.gusto_3d_back_image` ein freigegebenes Rückseitenbild hinterlegt wird, maskiert `assetProcessor.ts` dieses sauber auf die vordere Beutel-Silhouette. Ohne hinterlegtes Rückseitenbild wird weiterhin das prozedurale Röstprofil auf der Rückseite gerendert.
+- **Transparente PNGs, Rückseiten & keine Fake-Barcodes:** `assetProcessor.ts` erkennt bereits freigestellte PNGs anhand der Rand-Transparenz und unterstützt Shopify-CDN-Bilder per CORS-`fetch()`→`Blob`-Fallback. Ohne hinterlegtes Rückseitenbild (`custom.gusto_3d_back_image`) wird das Röstprofil prozedural gerendert – **ohne** synthetische Platzhalter-EANs; ein Barcode erscheint nur bei explizit hinterlegtem `custom.gusto_barcode` bzw. Theme-Setting.
 
 ---
 
@@ -39,7 +41,7 @@ Dieses Dokument beschreibt die vollständige Umstellung der interaktiven **Gusto
 # 1. Shopify Theme bauen, statisch validieren & als ZIP verpacken
 npm run build:theme
 
-# 2. Unit-Tests (Geometrie, Mathematik, Shopify Cart API)
+# 2. Unit-Tests (Geometrie, Mathematik, Shopify Cart API, Predictive Search, Varianten-Matching)
 npm test
 
 # 3. TypeScript-Prüfung (ohne Dateien zu schreiben)
@@ -51,34 +53,38 @@ npm run build
 
 ### Build-Ausgaben
 1. **Ungepacktes Theme-Verzeichnis:** `theme/`
-   - `theme/assets/` ist strikt flach (keine Unterordner): `gusto-theme.css` (51 KB), `gusto-theme.js` (28.4 KB), `gusto-experience.js` (591.2 KB), 11× `.woff2`-Schriften (`Archivo Black`, `DM Mono`, `Inter`), 6× Standard-Fallback-`.jpg`-Bilder.
-   - Keine Referenzen auf `@google/genai`, `express` oder `/src/assets/` in den gebauten Theme-Bundles.
-2. **Installierbare ZIP-Datei:** `dist-theme/gusto-caffe-shopify-theme.zip` (54 Dateien; enthält direkt auf oberster Ebene `layout/`, `templates/`, `sections/`, `snippets/`, `assets/`, `config/`, `locales/`, ohne `node_modules` und ohne äußeren Überordner).
+   - `theme/assets/` ist strikt flach (keine Unterordner): `gusto-theme.css`, `gusto-theme.js`, `gusto-experience.js`, 11× `.woff2`-Schriften (`Archivo Black`, `DM Mono`, `Inter`), 6× Standard-Fallback-`.jpg`-Bilder.
+   - Keine Referenzen auf `@google/genai`, `express`, `/src/assets/`, synthetische Barcodes oder ungültige Predictive-Search-Limits (`resources[limit]=24`).
+2. **Installierbare ZIP-Datei:** `dist-theme/gusto-caffe-shopify-theme.zip` (enthält direkt auf oberster Ebene `layout/`, `templates/`, `sections/`, `snippets/`, `assets/`, `config/`, `locales/`, ohne `node_modules` und ohne äußeren Überordner).
 
 ---
 
 ## 3. Deployment auf GitHub / Shopify (ohne Live-Veröffentlichung)
 
-> **Hinweis zur Git-Umgebung:** In diesem Container existiert kein `.git`-Verzeichnis und kein Remote-Repository. Nachfolgend die Schritte für das lokale/CI-Repository:
+> **Wichtige Struktur-Regel für Shopify GitHub Integration:** In diesem Entwicklungs-Repo liegt das Shopify-Theme im Unterordner `theme/`, während Shopify bei einer direkten GitHub-Integration die Ordner `layout/`, `templates/`, `sections/` usw. **im Root des verknüpften Branches** erwartet.
 
-1. **Installation als unveröffentlichtes Theme (ZIP-Upload):**
+1. **Option A – Direkter ZIP-Upload als unveröffentlichtes Theme (sofort nutzbar):**
    - Shopify Admin → **Onlineshop → Themes → Theme hinzufügen → ZIP-Datei hochladen**
-   - `dist-theme/gusto-caffe-shopify-theme.zip` auswählen. Das Theme wird ausschließlich als **Entwurf / unveröffentlichtes Theme** installiert.
-2. **GitHub-Branch-Integration (empfohlen für laufende Pflege):**
-   - Den Inhalt des Ordners `theme/` auf einen eigenen Deploy-Branch (z. B. `shopify-theme`) pushen, sodass `layout/`, `templates/`, `sections/`, `snippets/`, `assets/`, `config/`, `locales/` direkt im Root dieses Branches liegen.
-   - In Shopify Admin über **Theme aus GitHub verknüpfen** diesen Branch als **unveröffentlichtes Preview-Theme** verbinden.
+   - `dist-theme/gusto-caffe-shopify-theme.zip` auswählen. Alle Theme-Ordner liegen in dieser ZIP-Datei bereits direkt auf oberster Ebene. Das Theme wird als **Entwurf / unveröffentlichtes Theme** installiert.
+2. **Option B – Separater Shopify-Deploy-Branch per `git subtree`:**
+   - Auf dem lokalen Git-Klon bzw. per GitHub Actions den Unterordner `theme/` sauber in den Root eines eigenen Branches (z. B. `shopify-theme`) spiegeln:
+     ```bash
+     git subtree split --prefix=theme -b shopify-theme
+     git push origin shopify-theme --force
+     ```
+   - In Shopify Admin über **Theme aus GitHub verknüpfen** ausschließlich diesen `shopify-theme`-Branch als **unveröffentlichtes Preview-Theme** verbinden (nicht `main`).
 
 ---
 
 ## 4. Erforderliche Einrichtung im Shopify-Admin (`gustocaffe.de`)
 
-Diese Punkte können technisch erst direkt im Live-Store des Kunden vervollständigt werden:
+Diese Punkte können technisch erst direkt im Store des Kunden vervollständigt werden:
 
 1. **Die 5 Hauptprodukte verknüpfen** (*Theme-Einstellungen → 3D Sorten*):
    - Für Sorte 01–05 das jeweilige Shopify-Produkt auswählen (`blend_1_product` bis `blend_5_product`).
-   - Hat ein Produkt mehrere Varianten (z. B. `250g`, `500g`, `1 kg`), sucht `gusto-blends-data.liquid` automatisch nach `1 kg` / `1000g`. Ist keine eindeutige `1 kg`-Variante erkennbar, sollte entweder:
-     - die exakte `variant_id` in `blend_X_variant_id` bzw. im Metafeld `custom.gusto_1kg_variant_id` eingetragen werden, oder
-     - die Karte verlinkt bewusst auf die Produktseite (`Optionen wählen`), anstatt stillschweigend eine falsche Variante in den Warenkorb zu legen.
+   - **Strikte Varianten-Zuordnung:**
+     - Wenn eine explizite `variant_id` (`blend_X_variant_id` oder Metafeld `custom.gusto_1kg_variant_id`) angegeben ist, muss sie exakt zu diesem Produkt gehören – bei ungültiger ID erfolgt kein stiller Fallback, sondern ein Hinweis und ein Link auf die Produktseite.
+     - Ohne explizite `variant_id` wird nur dann direkt verknüpft, wenn das Produkt genau **1** Variante besitzt oder genau **eine** Variante als `1 kg` / `1000g` erkannt wird. Bei mehreren `1 kg`-Treffern (z. B. Mahlgrad/Bohnen) oder fehlendem Treffer bleibt die Karte im Modus `Optionen wählen` und verlinkt zur Produktseite.
    - Optionale Produkt-Metafelder (`custom.*`):
      - `custom.gusto_color` (Farbe HEX)
      - `custom.gusto_roast_subtitle`
@@ -86,11 +92,14 @@ Diese Punkte können technisch erst direkt im Live-Store des Kunden vervollstän
      - `custom.gusto_3d_front_image` (freigestelltes Frontbild)
      - `custom.gusto_3d_back_image` (freigegebenes Rückseitenbild)
      - `custom.gusto_1kg_variant_id`
+     - `custom.gusto_barcode` (nur echte GTIN/EAN, bleibt sonst ausgeblendet)
 2. **Katalog-Modal Kollektionen verknüpfen** (*Theme-Einstellungen → Katalog-Modal*):
    - Bis zu 5 Kollektionen (z. B. Sortiment/Alle, Bohnenkaffee, Kaffeepads, Kapseln, Kaffeemaschinen) verknüpfen; unbelegte Tabs bleiben automatisch ausgeblendet.
-3. **3er-Pack-Preis & Rabattregel einrichten:**
-   - Standardmäßig fügt der 3er-Pack-Konfigurator die 3 gewählten Varianten als echte Positionen zum regulären Shopify-Preis hinzu (`bundle_discount_active: false`), sodass keine irreführenden Fantasierabatte versprochen werden.
-   - Soll ein echter Paket-Rabatt gelten: In Shopify Admin unter **Rabatte → Automatische Rabatte** (z. B. *Mindestmenge 3 Stück der ausgewählten Sorten → Fester Rabatt / Festpreis*) oder mit **Shopify Bundles** einrichten und erst danach in der Section **Gusto 3er-Pack Konfigurator** die Option **`3er-Pack Rabatt ist im Shopify-Admin aktiv`** einschalten sowie den **`bundle_target_price_cents`** und den Aktions-Chip im Header entsprechend pflegen.
+3. **3er-Pack-Preis & Rabattregel (Shopify Bundles vs. Automatische Rabatte):**
+   - Der 3er-Pack-Konfigurator berechnet im Browser stets die **tatsächliche Preissumme** der 3 gewählten Shopify-Varianten und fügt sie als echte Positionen in den Warenkorb ein – ohne fingierten Zielpreis oder pauschale Ersparnis-Versprechen.
+   - Falls ein Paketpreis oder Mengenrabatt gewünscht ist, stehen im Shopify-Admin zwei Wege offen:
+     - **Automatische Rabatte** (*Rabatte → Automatische Rabatte*, z. B. ab 3 Stück ausgewählter Produkte): greifen nativ im Shopify-Warenkorb und Checkout; echte Abzüge erscheinen dann automatisch über `cart.total_discount` im Cart-Drawer und auf `/cart`.
+     - **Shopify Bundles**: erzeugt ein echtes Bundle-Produkt mit eigener Varianten-ID, falls feste Bundle-SKUs benötigt werden.
 4. **Versandkostenhinweis & Fortschrittsbalken:**
    - Der Fortschrittsbalken im Warenkorb-Drawer ist standardmäßig **deaktiviert** (`show_shipping_bar: false`), bis der exakte Schwellwert mit *Shopify Admin → Einstellungen → Versand und Zustellung* abgeglichen ist.
 5. **Rechtliche Menüs & Store-Angaben prüfen:**
@@ -99,8 +108,8 @@ Diese Punkte können technisch erst direkt im Live-Store des Kunden vervollstän
 
 ---
 
-## 5. Bekannte technische Abweichungen & Hinweise
+## 5. Bekannte technische Abweichungen & Prüfgrenzen
 
 - **Abschnitt-Reihenfolge des 3D-Übergangs:** Für die nahtlose 3D-Kamera-/Packungsreise (**Hero → Röstung-Story → Shop-Grid**) müssen auf der Startseite die Sections `gusto-hero`, `gusto-inside` und `gusto-shop` in dieser Reihenfolge aktiv sein. Wenn `gusto-inside` oder `gusto-shop` im Theme-Editor ausgeblendet werden, bleibt die 3D-Packung sicher im jeweiligen Ausgangszustand.
 - **2D-Fallback ohne WebGL:** Erkennt der Browser kein WebGL oder tritt ein `webglcontextlost`-Ereignis auf, blendet `gusto-no-webgl` automatisch statische 2D-Produktbilder im Hero, in der Story und in den Shop-Karten ein.
-- **Shopify Theme Check CLI:** Die offizielle `@shopify/cli` / `shopify theme check` war in dieser Container-Umgebung nicht vorinstalliert. Alle JSON-Dateien, Section-Schemas, Asset-Verweise, Snippet-Aufrufe und Übersetzungsschlüssel (`de.default.json` & `en.json`) wurden durch die automatisierte Validierung in `scripts/build-theme.mjs` vollständig geprüft. Eine zusätzliche Prüfung mit `shopify theme check` wird beim Pushen in das Ziel-Repository empfohlen.
+- **Prüfgrenzen dieser Container-Umgebung:** Die offizielle Shopify-CLI (`shopify theme check`) sowie echte Storefront-, Checkout- und Theme-Editor-Tests gegen `gustocaffe.de` konnten in diesem Container nicht ausgeführt werden. Alle JSON-Dateien, Section-Schemas, Asset-Verweise, Snippet-Aufrufe, `allow_false: true`-Regeln, Übersetzungsschlüssel (`de.default.json` & `en.json`) sowie das Verbot synthetischer Barcodes wurden über `scripts/build-theme.mjs`, `npm test` und `npm run lint` verifiziert. Die abschließende Live-Prüfung erfolgt über den Upload von `dist-theme/gusto-caffe-shopify-theme.zip` als unveröffentlichtes Theme in Shopify Admin.

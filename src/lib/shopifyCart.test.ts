@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  PREDICTIVE_SEARCH_MAX_LIMIT,
   ShopifyCartClient,
   ShopifyCartError,
   aggregateBundleItems,
+  buildPredictiveSearchUrl,
+  buildStoreSearchPageUrl,
+  fetchPredictiveSearchProducts,
+  findMatchingVariant,
   formatShopifyMoney,
   shopifyRoute,
 } from './shopifyCart';
@@ -136,4 +141,78 @@ test('ShopifyCartClient sends line key on change and surfaces 422 stock errors',
       err.message.includes('bereits hinzugefügt')
   );
   assert.equal(client.isBusy(), false);
+});
+
+test('Predictive Search URL clamps limit to Shopify 1..10 range and builds /search link', () => {
+  assert.equal(PREDICTIVE_SEARCH_MAX_LIMIT, 10);
+  const clampedHigh = buildPredictiveSearchUrl('borbone', 24, '/de/');
+  assert.ok(clampedHigh.includes('/de/search/suggest.json?'));
+  assert.ok(clampedHigh.includes('resources[limit]=10'));
+  assert.ok(!clampedHigh.includes('resources[limit]=24'));
+
+  const clampedLow = buildPredictiveSearchUrl('ese', 0, '/');
+  assert.ok(clampedLow.includes('resources[limit]=1'));
+
+  assert.equal(
+    buildStoreSearchPageUrl('borbone blu', '/de/'),
+    '/de/search?q=borbone%20blu&type=product'
+  );
+});
+
+test('fetchPredictiveSearchProducts parses results and throws ShopifyCartError on failure', async () => {
+  const seenUrls: string[] = [];
+  const okProducts = await fetchPredictiveSearchProducts('borbone', {
+    limit: 24,
+    root: '/',
+    fetchImpl: (async (url: string | URL | Request) => {
+      seenUrls.push(String(url));
+      return new Response(
+        JSON.stringify({
+          resources: {
+            results: {
+              products: [{ id: 1, title: 'Borbone Blu', handle: 'borbone-blu', url: '/products/borbone-blu' }],
+            },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch,
+  });
+
+  assert.equal(seenUrls.length, 1);
+  assert.ok(seenUrls[0].includes('resources[limit]=10'));
+  assert.equal(okProducts.length, 1);
+  assert.equal(okProducts[0].handle, 'borbone-blu');
+
+  await assert.rejects(
+    () =>
+      fetchPredictiveSearchProducts('borbone', {
+        fetchImpl: (async () =>
+          new Response(JSON.stringify({ message: 'Invalid limit' }), { status: 422 })) as typeof fetch,
+      }),
+    (err: unknown) => err instanceof ShopifyCartError && err.status === 422
+  );
+
+  await assert.rejects(
+    () =>
+      fetchPredictiveSearchProducts('borbone', {
+        fetchImpl: (async () => {
+          throw new Error('offline');
+        }) as typeof fetch,
+      }),
+    (err: unknown) => err instanceof ShopifyCartError && err.status === 0
+  );
+});
+
+test('findMatchingVariant requires exact option match and returns null on missing combination', () => {
+  const variants = [
+    { id: 101, options: ['1 kg', 'Bohnen'] },
+    { id: 102, options: ['250 g', 'Gemahlen'] },
+  ];
+
+  assert.equal(findMatchingVariant(variants, ['1 kg', 'Bohnen'])?.id, 101);
+  assert.equal(findMatchingVariant(variants, ['250 g', 'Gemahlen'])?.id, 102);
+  assert.equal(findMatchingVariant(variants, ['1 kg', 'Gemahlen']), null);
+  assert.equal(findMatchingVariant(variants, []), null);
+  assert.equal(findMatchingVariant([{ id: 201, options: ['Default Title'] }], [])?.id, 201);
 });

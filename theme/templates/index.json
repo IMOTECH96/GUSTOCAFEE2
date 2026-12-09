@@ -18,10 +18,7 @@
     },
     "range": {
       "type": "gusto-range",
-      "settings": {
-        "bundle_discount_active": false,
-        "bundle_target_price_cents": 5190
-      }
+      "settings": {}
     }
   },
   "order": [

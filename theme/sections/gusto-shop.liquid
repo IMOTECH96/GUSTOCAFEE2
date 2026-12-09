@@ -37,27 +37,35 @@
 
         assign resolved_var = blank
         assign var_ambiguous = false
+        assign var_invalid = false
         if prod != blank
-          for v in prod.variants
-            assign vid_str = v.id | append: ''
-            if pref_var_id != blank and vid_str == pref_var_id
-              assign resolved_var = v
-              break
+          if pref_var_id != blank
+            for v in prod.variants
+              assign vid_str = v.id | append: ''
+              if vid_str == pref_var_id
+                assign resolved_var = v
+                break
+              endif
+            endfor
+            if resolved_var == blank
+              assign var_invalid = true
             endif
-          endfor
-
-          if resolved_var == blank
+          else
             if prod.variants.size == 1
               assign resolved_var = prod.variants.first
             else
+              assign match_count = 0
+              assign matched_var = blank
               for v in prod.variants
                 assign vt = v.title | downcase
                 if vt contains '1 kg' or vt contains '1kg' or vt contains '1000g' or vt contains '1000 g'
-                  assign resolved_var = v
-                  break
+                  assign match_count = match_count | plus: 1
+                  assign matched_var = v
                 endif
               endfor
-              if resolved_var == blank
+              if match_count == 1
+                assign resolved_var = matched_var
+              else
                 assign var_ambiguous = true
               endif
             endif
@@ -91,7 +99,7 @@
         assign line2 = disp_name | remove_first: line1 | strip
 
         assign can_quick_add = false
-        if prod != blank and resolved_var != blank and resolved_var.available and var_ambiguous == false
+        if prod != blank and resolved_var != blank and resolved_var.available and var_ambiguous == false and var_invalid == false
           assign can_quick_add = true
         endif
       -%}
@@ -116,6 +124,8 @@
 
         {%- if prod == blank -%}
           <span class="card-status-badge">{{ 'product.link_required' | t }}</span>
+        {%- elsif var_invalid -%}
+          <span class="card-status-badge">{{ 'product.invalid_variant' | t }}</span>
         {%- elsif var_ambiguous -%}
           <span class="card-status-badge">{{ 'product.choose_options' | t }}</span>
         {%- elsif resolved_var != blank and resolved_var.available == false -%}
@@ -154,6 +164,14 @@
             href="{{ prod.url }}"
             class="card-add no-underline"
             aria-label="{{ disp_name | escape }} – {{ 'product.choose_options' | t }}"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </a>
+        {%- elsif prod != blank and var_invalid -%}
+          <a
+            href="{{ prod.url }}"
+            class="card-add no-underline"
+            aria-label="{{ disp_name | escape }} – {{ 'product.invalid_variant' | t }}"
           >
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
           </a>

@@ -29,6 +29,7 @@
     "unavailable": "Nicht verfügbar",
     "quantity": "Menge",
     "choose_options": "Optionen wählen",
+    "invalid_variant": "Varianten-ID im Admin prüfen",
     "link_required": "Produkt im Theme-Editor verknüpfen"
   },
   "collection": {

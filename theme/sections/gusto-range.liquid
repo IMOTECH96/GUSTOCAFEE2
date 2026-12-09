@@ -1,15 +1,11 @@
 {%- liquid
   assign fallback_images = 'gusto-pouch-rossa.jpg,gusto-pouch-blu.jpg,gusto-pouch-superiore.jpg,gusto-pouch-arabica.jpg,gusto-pouch-classica.jpg' | split: ','
-  assign discount_active = section.settings.bundle_discount_active | default: false
-  assign target_cents = section.settings.bundle_target_price_cents | default: 5190
 -%}
 
 <section
   id="range"
   data-testid="range-section"
   data-section-id="{{ section.id }}"
-  data-bundle-discount-active="{% if discount_active %}true{% else %}false{% endif %}"
-  data-bundle-target-price-cents="{{ target_cents }}"
 >
   <div class="range-glow" style="--g: #eb9c5ab8;">
     <div class="slot-box" data-range-slot="0" style="left: 50.2%; top: 37%;">
@@ -37,16 +33,12 @@
         </span>
         <span class="line-mask">
           <span class="line-inner" style="transition-delay: 80ms;">
-            <span class="num-pill">3</span>ER PACK{% if discount_active %} &amp;{% endif %}
+            <span class="num-pill">3</span>ER PACK
           </span>
         </span>
         <span class="line-mask">
           <span class="line-inner" style="transition-delay: 160ms;">
-            {%- if discount_active -%}
-              {{ section.settings.discount_headline | default: 'VORTEILSPREIS' | escape }}
-            {%- else -%}
-              {{ section.settings.standard_headline | default: 'FREI WÄHLEN' | escape }}
-            {%- endif -%}
+            {{ section.settings.headline_line_3 | default: 'FREI WÄHLEN' | escape }}
           </span>
         </span>
       </h2>
@@ -106,11 +98,7 @@
       </button>
 
       <p class="mt-3 max-w-md text-xs leading-relaxed text-[#f8f2ea]/65">
-        {%- if discount_active -%}
-          {{ section.settings.discount_note | default: 'Automatischer Shopify-Rabatt wird direkt im Warenkorb und an der Kasse abgezogen.' | escape }}
-        {%- else -%}
-          Die gewählten 3 Packungen werden als einzelne Varianten zum regulären Shop-Preis in den Warenkorb gelegt (ohne aktiven Paket-Rabatt im Admin).
-        {%- endif -%}
+        {{ section.settings.range_note | default: 'Die 3 gewählten Sorten werden als echte Shopify-Varianten mit ihrer tatsächlichen Preissumme hinzugefügt. Etwaige automatische Shop-Rabatte werden direkt im Warenkorb und an der Kasse ausgewiesen.' | escape }}
       </p>
     </div>
   </div>
@@ -122,37 +110,19 @@
   "settings": [
     {
       "type": "paragraph",
-      "content": "Wichtig: Aktivieren Sie einen Vorteils-Text erst, nachdem Sie in Shopify Admin unter 'Rabatte -> Automatische Rabatte' oder über Shopify Bundles eine echte Preisregel angelegt haben."
-    },
-    {
-      "type": "checkbox",
-      "id": "bundle_discount_active",
-      "label": "3er-Pack Rabatt ist im Shopify-Admin aktiv",
-      "default": false
-    },
-    {
-      "type": "number",
-      "id": "bundle_target_price_cents",
-      "label": "Anzeige-Zielpreis bei aktivem Rabatt (in Cent, z. B. 5190 = 51,90 €)",
-      "default": 5190
+      "content": "Der Button zeigt immer die echte Preissumme der 3 gewählten Shopify-Varianten an. Echte Paketpreise oder Mengenrabatte richten Sie im Shopify-Admin entweder über 'Rabatte -> Automatische Rabatte' (werden im Warenkorb & Checkout automatisch berechnet) oder über 'Shopify Bundles' ein."
     },
     {
       "type": "text",
-      "id": "discount_headline",
-      "label": "3. Zeile bei aktivem Rabatt",
-      "default": "SPAR 6,80€"
-    },
-    {
-      "type": "text",
-      "id": "standard_headline",
-      "label": "3. Zeile ohne aktiven Paket-Rabatt",
+      "id": "headline_line_3",
+      "label": "3. Überschriftszeile",
       "default": "FREI WÄHLEN"
     },
     {
       "type": "text",
-      "id": "discount_note",
-      "label": "Hinweis unter dem Button (bei aktivem Rabatt)",
-      "default": "Der automatische 3er-Pack-Rabatt wird verbindlich im Shopify-Checkout abgezogen."
+      "id": "range_note",
+      "label": "Hinweis unter dem Button",
+      "default": "Die 3 gewählten Sorten werden als echte Shopify-Varianten mit ihrer tatsächlichen Preissumme hinzugefügt. Etwaige automatische Shop-Rabatte werden direkt im Warenkorb und an der Kasse ausgewiesen."
     }
   ],
   "presets": [

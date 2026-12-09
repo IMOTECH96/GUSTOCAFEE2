@@ -118,6 +118,7 @@
               type="submit"
               data-add-label="{{ 'product.add_to_cart' | t | escape }}"
               data-sold-out-label="{{ 'product.sold_out' | t | escape }}"
+              data-unavailable-label="{{ 'product.unavailable' | t | escape }}"
               {% unless current_variant.available %}disabled{% endunless %}
               class="h-12 flex-1 rounded-full bg-[#1d1a22] px-6 text-sm font-bold text-[#f8f2ea] transition-transform hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-45"
             >

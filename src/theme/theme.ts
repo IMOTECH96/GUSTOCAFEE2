@@ -1,9 +1,14 @@
 import {
+  PREDICTIVE_SEARCH_MAX_LIMIT,
+  PredictiveSearchProduct,
   ShopifyAddItemInput,
   ShopifyCartClient,
   ShopifyCartError,
   ShopifyCartState,
   ShopifyMoneyConfig,
+  buildStoreSearchPageUrl,
+  fetchPredictiveSearchProducts,
+  findMatchingVariant,
   formatShopifyMoney,
   shopifyRoute,
 } from '../lib/shopifyCart';
@@ -49,19 +54,7 @@ interface CatalogProductJson {
   available?: boolean;
 }
 
-interface CatalogSearchResult {
-  id: number;
-  title: string;
-  handle: string;
-  vendor?: string;
-  type?: string;
-  url: string;
-  image?: string;
-  featured_image?: { url?: string };
-  price?: string | number;
-  price_min?: string | number;
-  available?: boolean;
-}
+type CatalogSearchResult = PredictiveSearchProduct;
 
 declare global {
   interface Window {
@@ -614,20 +607,16 @@ class GustoStorefrontController {
     this.renderCatalogBody();
 
     try {
-      const url = shopifyRoute(
-        `search/suggest.json?q=${encodeURIComponent(
-          trimmed
-        )}&resources[type]=product&resources[limit]=24&resources[options][unavailable_products]=show`,
-        this.config.root
-      );
-      const resp = await fetch(url, { headers: { Accept: 'application/json' } });
-      if (!resp.ok) throw new Error(`Status ${resp.status}`);
-      const json = (await resp.json()) as {
-        resources?: { results?: { products?: CatalogSearchResult[] } };
-      };
-      this.catalogSearchResults = json.resources?.results?.products || [];
-    } catch {
-      this.catalogError = 'Suche im Shop fehlgeschlagen. Bitte später erneut versuchen.';
+      this.catalogSearchResults = await fetchPredictiveSearchProducts(trimmed, {
+        limit: PREDICTIVE_SEARCH_MAX_LIMIT,
+        root: this.config.root,
+      });
+    } catch (err) {
+      this.catalogSearchResults = [];
+      this.catalogError =
+        err instanceof ShopifyCartError
+          ? err.message
+          : 'Suche im Shop fehlgeschlagen. Bitte später erneut versuchen.';
     } finally {
       this.catalogLoading = false;
       this.renderCatalogBody();
@@ -658,12 +647,21 @@ class GustoStorefrontController {
       errEl.textContent = this.catalogError;
     }
 
-    const isSearching = this.catalogSearchQuery.trim().length > 0;
+    const trimmedSearch = this.catalogSearchQuery.trim();
+    const isSearching = trimmedSearch.length > 0;
+    const fullSearchHref = isSearching
+      ? buildStoreSearchPageUrl(trimmedSearch, this.config.root)
+      : '';
+
     if (statusEl) {
       if (isSearching) {
-        statusEl.textContent = this.catalogLoading
-          ? 'Suche im gesamten Shop...'
-          : `${this.catalogSearchResults.length} Treffer im gesamten Shop für „${this.catalogSearchQuery.trim()}“`;
+        statusEl.innerHTML = this.catalogLoading
+          ? 'Suche Vorschläge im Shop...'
+          : `${this.catalogSearchResults.length} Vorschläge (max. ${PREDICTIVE_SEARCH_MAX_LIMIT}) für „${escapeHtml(
+              trimmedSearch
+            )}“ · <a href="${escapeHtml(
+              fullSearchHref
+            )}" class="font-semibold text-[#1d1a22] underline underline-offset-4">Alle Suchergebnisse anzeigen &rarr;</a>`;
       } else {
         const col = this.catalogCollections.find((c) => c.handle === this.activeCatalogHandle);
         const total = col?.productsCount || this.catalogItems.length;
@@ -684,16 +682,25 @@ class GustoStorefrontController {
     }
 
     if (isSearching) {
-      if (this.catalogSearchResults.length === 0) {
-        gridEl.innerHTML = `<div class="col-span-full py-12 text-center"><p class="disp text-xl text-black/75">Keine Produkte gefunden</p><p class="mt-1.5 text-sm text-black/60">Bitte Suchbegriff anpassen.</p></div>`;
+      if (this.catalogError) {
+        gridEl.innerHTML = `<div class="col-span-full py-10 text-center"><a href="${escapeHtml(
+          fullSearchHref
+        )}" class="inline-flex rounded-full bg-[#1d1a22] px-5 py-2.5 text-xs font-bold text-[#f8f2ea]">Direkt zur Shop-Suche &rarr;</a></div>`;
         return;
       }
-      gridEl.innerHTML = this.catalogSearchResults
-        .map((p) => {
-          const img = p.featured_image?.url || p.image || '';
-          const cents = parsePriceToCents(p.price_min ?? p.price);
-          const href = p.url || shopifyRoute(`products/${p.handle}`, this.config.root);
-          return `
+      if (this.catalogSearchResults.length === 0) {
+        gridEl.innerHTML = `<div class="col-span-full py-12 text-center"><p class="disp text-xl text-black/75">Keine direkten Vorschläge</p><p class="mt-1.5 text-sm text-black/60">Prüfe die vollständige Suche oder passe den Suchbegriff an.</p><a href="${escapeHtml(
+          fullSearchHref
+        )}" class="mt-4 inline-flex rounded-full bg-[#1d1a22] px-5 py-2.5 text-xs font-bold text-[#f8f2ea]">Alle Ergebnisse auf der Suchseite prüfen &rarr;</a></div>`;
+        return;
+      }
+      gridEl.innerHTML =
+        this.catalogSearchResults
+          .map((p) => {
+            const img = p.featured_image?.url || p.image || '';
+            const cents = parsePriceToCents(p.price_min ?? p.price);
+            const href = p.url || shopifyRoute(`products/${p.handle}`, this.config.root);
+            return `
             <article class="flex flex-col justify-between rounded-2xl border border-black/10 bg-white/80 p-4">
               <div>
                 <a href="${escapeHtml(href)}" class="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-xl bg-[#f1ede7] p-3">
@@ -716,8 +723,8 @@ class GustoStorefrontController {
                   }
                 </div>
                 <a href="${escapeHtml(href)}" class="mt-1.5 block line-clamp-2 text-sm font-bold leading-snug hover:underline">${escapeHtml(
-            p.title
-          )}</a>
+              p.title
+            )}</a>
               </div>
               <div class="mt-4 border-t border-black/8 pt-3 flex items-center justify-between gap-2">
                 <span class="mono text-base font-medium tabular-nums">${escapeHtml(
@@ -728,8 +735,15 @@ class GustoStorefrontController {
                 )}" class="rounded-full bg-[#1d1a22] px-4 py-2 text-xs font-bold text-[#f8f2ea]">Produkt &amp; Optionen</a>
               </div>
             </article>`;
-        })
-        .join('');
+          })
+          .join('') +
+        `<div class="col-span-full mt-2 flex justify-center border-t border-black/10 pt-5">
+          <a href="${escapeHtml(
+            fullSearchHref
+          )}" class="inline-flex items-center gap-2 rounded-full border border-black/20 bg-white px-6 py-2.5 text-xs font-bold text-[#1d1a22] hover:bg-black/5">
+            Alle Suchergebnisse für „${escapeHtml(trimmedSearch)}“ öffnen &rarr;
+          </a>
+        </div>`;
       return;
     }
 
@@ -829,6 +843,9 @@ class GustoStorefrontController {
     document
       .querySelectorAll<HTMLFormElement>('[data-gusto-product-form]')
       .forEach((form) => {
+        if (form.dataset.gustoBound === '1') return;
+        form.dataset.gustoBound = '1';
+
         const variantsJsonEl = form.querySelector<HTMLScriptElement>(
           'script[data-product-variants]'
         );
@@ -862,12 +879,29 @@ class GustoStorefrontController {
             form.querySelectorAll<HTMLSelectElement>('[data-product-option-select]')
           );
           const chosenOptions = selects.map((s) => s.value);
-          const match =
-            variants.find((v) =>
-              chosenOptions.every((opt, idx) => v.options[idx] === opt)
-            ) || variants[0];
-          if (!match) return;
+          const match = findMatchingVariant(variants, chosenOptions);
 
+          if (!match) {
+            if (variantInput) variantInput.value = '';
+            if (priceEl) priceEl.textContent = '—';
+            if (compareEl) compareEl.hidden = true;
+            if (submitBtn) {
+              submitBtn.disabled = true;
+              submitBtn.textContent =
+                submitBtn.dataset.unavailableLabel || 'Nicht verfügbar';
+            }
+            if (errorEl) {
+              errorEl.textContent =
+                'Diese Kombination ist leider nicht verfügbar. Bitte wähle eine andere Variante.';
+              errorEl.hidden = false;
+            }
+            return;
+          }
+
+          if (errorEl) {
+            errorEl.textContent = '';
+            errorEl.hidden = true;
+          }
           if (variantInput) variantInput.value = String(match.id);
           if (priceEl) priceEl.textContent = this.formatMoney(match.price);
           if (compareEl) {
@@ -899,6 +933,15 @@ class GustoStorefrontController {
           e.preventDefault();
           if (!variantInput || !submitBtn || submitBtn.disabled) return;
           const variantId = Number(variantInput.value);
+          if (!Number.isInteger(variantId) || variantId <= 0) {
+            if (errorEl) {
+              errorEl.textContent =
+                'Bitte wähle zuerst eine verfügbare Produktvariante.';
+              errorEl.hidden = false;
+            }
+            return;
+          }
+
           const qty = Math.max(1, Number(qtyInput?.value || 1));
           if (errorEl) errorEl.hidden = true;
 
@@ -918,10 +961,14 @@ class GustoStorefrontController {
               errorEl.hidden = false;
             }
           } finally {
-            submitBtn.disabled = false;
-            submitBtn.textContent = prevText;
+            syncVariant();
+            if (!submitBtn.disabled && submitBtn.textContent === 'Wird hinzugefügt...') {
+              submitBtn.textContent = prevText;
+            }
           }
         });
+
+        syncVariant();
       });
   }
 
