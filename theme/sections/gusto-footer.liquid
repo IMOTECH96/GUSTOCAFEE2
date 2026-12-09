@@ -25,8 +25,8 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-4">
-      {%- if section.settings.legal_menu != blank -%}
-        {%- for link in linklists[section.settings.legal_menu].links -%}
+      {%- if section.settings.legal_menu != blank and section.settings.legal_menu.links.size > 0 -%}
+        {%- for link in section.settings.legal_menu.links -%}
           <a href="{{ link.url }}" class="underline decoration-white/30 underline-offset-4 hover:text-[#f8f2ea]">
             {{ link.title }}
           </a>
@@ -54,11 +54,15 @@
 {% schema %}
 {
   "name": "Gusto Fußzeile",
+  "enabled_on": {
+    "groups": ["footer"]
+  },
   "settings": [
     {
       "type": "link_list",
       "id": "legal_menu",
-      "label": "Rechtliches Menü (Impressum, Datenschutz, AGB, Widerruf)"
+      "label": "Rechtliches Menü",
+      "info": "Impressum, Datenschutz, AGB, Widerruf."
     }
   ]
 }

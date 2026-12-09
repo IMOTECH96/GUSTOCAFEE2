@@ -1,5 +1,5 @@
 {
-  "name": "t:sections.footer.name",
+  "name": "Fußzeile",
   "type": "footer",
   "sections": {
     "footer": {

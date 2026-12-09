@@ -441,13 +441,15 @@
       {
         "type": "checkbox",
         "id": "show_shipping_bar",
-        "label": "Fortschrittsbalken für kostenlosen Versand anzeigen (muss mit den Shop-Versandeinstellungen übereinstimmen)",
+        "label": "Versand-Fortschrittsbalken anzeigen",
+        "info": "Muss mit den Shop-Versandeinstellungen übereinstimmen.",
         "default": false
       },
       {
         "type": "number",
         "id": "free_shipping_threshold_cents",
-        "label": "Schwellwert für kostenlosen Versand in Cent (z. B. 10000 = 100 €)",
+        "label": "Gratis-Versand-Schwelle (Cent)",
+        "info": "Beispiel: 10000 = 100,00 EUR.",
         "default": 10000
       },
       {

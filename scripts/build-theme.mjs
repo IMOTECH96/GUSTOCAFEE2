@@ -176,10 +176,39 @@ function validateTheme() {
         errors.push(`Missing {% schema %} in ${rel}`);
       } else {
         try {
-          JSON.parse(schemaMatch[1]);
+          const schema = JSON.parse(schemaMatch[1]);
+          const checkMaxLen = (val, max, label) => {
+            if (typeof val !== 'string') return;
+            const resolved = val.startsWith('t:') ? getByKeyPath(deLocale, val.slice(2)) : val;
+            if (typeof resolved === 'string' && resolved.length > max) {
+              errors.push(`${rel} ${label} '${resolved}' exceeds ${max} characters (${resolved.length})`);
+            }
+          };
+          checkMaxLen(schema.name, 25, 'schema.name');
+          for (const b of schema.blocks || []) {
+            checkMaxLen(b.name, 25, `block '${b.type}' name`);
+            for (const st of b.settings || []) {
+              checkMaxLen(st.label, 60, `block setting '${st.id}' label`);
+            }
+          }
+          for (const p of schema.presets || []) {
+            checkMaxLen(p.name, 25, 'preset.name');
+          }
+          for (const st of schema.settings || []) {
+            checkMaxLen(st.label, 60, `setting '${st.id}' label`);
+          }
         } catch (err) {
           errors.push(`Invalid schema JSON in ${rel}: ${err.message}`);
         }
+      }
+    }
+
+    // Ensure every <img> tag in Liquid has explicit width and height attributes
+    const imgTags = content.matchAll(/<img\b([^>]*)>/gi);
+    for (const m of imgTags) {
+      const attrs = m[1];
+      if (!/\bwidth\s*=/.test(attrs) || !/\bheight\s*=/.test(attrs)) {
+        errors.push(`<img> tag missing width or height attribute in ${rel}`);
       }
     }
 
@@ -225,13 +254,19 @@ function validateTheme() {
           errors.push(`Template/group ${rel} section '${secKey}' references missing type '${secCfg.type}'`);
         }
       }
-      if (data?.name && typeof data.name === 'string' && data.name.startsWith('t:')) {
-        const key = data.name.slice(2);
-        if (getByKeyPath(deLocale, key) === undefined) {
-          errors.push(`Missing de.default.json key '${key}' referenced in ${rel}`);
+      if (data?.name && typeof data.name === 'string') {
+        const resolved = data.name.startsWith('t:') ? getByKeyPath(deLocale, data.name.slice(2)) : data.name;
+        if (data.name.startsWith('t:')) {
+          const key = data.name.slice(2);
+          if (getByKeyPath(deLocale, key) === undefined) {
+            errors.push(`Missing de.default.json key '${key}' referenced in ${rel}`);
+          }
+          if (getByKeyPath(enLocale, key) === undefined) {
+            errors.push(`Missing en.json key '${key}' referenced in ${rel}`);
+          }
         }
-        if (getByKeyPath(enLocale, key) === undefined) {
-          errors.push(`Missing en.json key '${key}' referenced in ${rel}`);
+        if (typeof resolved === 'string' && resolved.length > 25) {
+          errors.push(`${rel} name '${resolved}' exceeds 25 characters (${resolved.length})`);
         }
       }
     }

@@ -80,8 +80,8 @@
     {%- else -%}
       <div class="nav-pill" role="navigation" aria-label="Shop-Bereiche">
         <span class="nav-pill-thumb" style="left: 5px; width: 72px;" aria-hidden="true"></span>
-        {%- if section.settings.subpage_menu != blank and linklists[section.settings.subpage_menu].links.size > 0 -%}
-          {%- for link in linklists[section.settings.subpage_menu].links limit: 4 -%}
+        {%- if section.settings.subpage_menu != blank and section.settings.subpage_menu.links.size > 0 -%}
+          {%- for link in section.settings.subpage_menu.links limit: 4 -%}
             <a
               href="{{ link.url }}"
               class="nav-pill-btn no-underline{% if link.active %} active{% endif %}"
@@ -142,16 +142,21 @@
 {% schema %}
 {
   "name": "Gusto Kopfzeile",
+  "enabled_on": {
+    "groups": ["header"]
+  },
   "settings": [
     {
       "type": "link_list",
       "id": "subpage_menu",
-      "label": "Menü für Unterseiten (optional, max. 4 Links)"
+      "label": "Menü für Unterseiten",
+      "info": "Optional, maximal 4 Links."
     },
     {
       "type": "checkbox",
       "id": "show_promo_chip",
-      "label": "Aktions-Hinweis-Chip anzeigen (nur aktivieren, wenn automatischer Rabatt eingerichtet ist)",
+      "label": "Aktions-Chip anzeigen",
+      "info": "Nur aktivieren, wenn ein automatischer Rabatt eingerichtet ist.",
       "default": false
     },
     {

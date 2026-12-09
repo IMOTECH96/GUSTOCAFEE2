@@ -1,5 +1,5 @@
 {
-  "name": "t:sections.header.name",
+  "name": "Kopfzeile",
   "type": "header",
   "sections": {
     "header": {

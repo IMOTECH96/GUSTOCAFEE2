@@ -83,7 +83,7 @@
             aria-label="{{ disp_name | escape }} zum 3er-Paket hinzufügen"
           >
             <span class="thumb-square" style="background: {{ disp_color }};">
-              <img src="{{ front_url }}" alt="" class="thumb-pack" loading="lazy">
+              <img src="{{ front_url }}" alt="" width="494" height="762" class="thumb-pack" loading="lazy">
               <span class="thumb-count" hidden></span>
             </span>
             <span class="thumb-label">{{ disp_name | escape }}</span>
@@ -106,7 +106,7 @@
 
 {% schema %}
 {
-  "name": "Gusto 3er-Pack Konfigurator",
+  "name": "Gusto 3er-Pack",
   "settings": [
     {
       "type": "paragraph",
@@ -119,7 +119,7 @@
       "default": "FREI WÄHLEN"
     },
     {
-      "type": "text",
+      "type": "textarea",
       "id": "range_note",
       "label": "Hinweis unter dem Button",
       "default": "Die 3 gewählten Sorten werden als echte Shopify-Varianten mit ihrer tatsächlichen Preissumme hinzugefügt. Etwaige automatische Shop-Rabatte werden direkt im Warenkorb und an der Kasse ausgewiesen."
@@ -127,7 +127,7 @@
   ],
   "presets": [
     {
-      "name": "Gusto 3er-Pack Konfigurator"
+      "name": "Gusto 3er-Pack"
     }
   ]
 }
