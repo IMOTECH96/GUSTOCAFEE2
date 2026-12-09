@@ -240,7 +240,7 @@ function validateTheme() {
   // 5. Inspect built bundles and non-asset theme files for stray dev/server references or mock barcodes
   for (const bundle of ['gusto-theme.js', 'gusto-experience.js', 'gusto-theme.css']) {
     const text = fs.readFileSync(path.join(ASSETS_DIR, bundle), 'utf8');
-    for (const forbidden of ['@google/genai', '/src/assets/', 'express', '4 260812 400', 'resources[limit]=24']) {
+    for (const forbidden of ['@google/genai', '/src/assets/', 'express', '4 260812 400', 'resources[limit]=24', '1103515245']) {
       if (text.includes(forbidden)) {
         errors.push(`Bundle ${bundle} unexpectedly contains '${forbidden}'`);
       }

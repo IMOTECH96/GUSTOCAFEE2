@@ -478,32 +478,21 @@ function createProceduralBackCanvas(
 
   const confirmedBarcode = blend.barcodeText?.trim() || '';
   if (confirmedBarcode) {
-    const bw = W * 0.44;
-    const bh = H * 0.088;
+    const bw = W * 0.56;
+    const bh = H * 0.062;
     const bx = (W - bw) / 2;
-    const by = H * 0.74;
+    const by = H * 0.75;
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     drawRoundedRect(ctx, bx, by, bw, bh, 0.02 * W);
     ctx.fill();
 
-    let seed = 42 + blend.index * 19;
-    const nextRand = () => {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      return seed / 0x7fffffff;
-    };
-    let curX = bx + bw * 0.1;
-    const endX = bx + bw * 0.9;
+    ctx.fillStyle = 'rgba(29,26,34,0.62)';
+    ctx.font = `500 ${Math.round(0.021 * W)}px "DM Mono", monospace`;
+    ctx.fillText('GTIN / EAN', W * 0.5, by + bh * 0.34);
+
     ctx.fillStyle = '#1d1a22';
-    while (curX < endX - 2) {
-      const barW = 1.5 + nextRand() * 3.5;
-      const gap = 1.5 + nextRand() * 3.2;
-      if (curX + barW < endX) {
-        ctx.fillRect(curX, by + bh * 0.16, barW, bh * 0.52);
-      }
-      curX += barW + gap;
-    }
-    ctx.font = `400 ${Math.round(0.026 * W)}px "DM Mono", monospace`;
-    ctx.fillText(confirmedBarcode, W * 0.5, by + bh * 0.83);
+    ctx.font = `500 ${Math.round(0.029 * W)}px "DM Mono", monospace`;
+    ctx.fillText(confirmedBarcode, W * 0.5, by + bh * 0.7);
   }
 
   ctx.fillStyle = ink;
@@ -511,7 +500,7 @@ function createProceduralBackCanvas(
   ctx.fillText(
     blend.footerStamp || 'TROMMELRÖSTUNG · ITALIEN',
     W * 0.5,
-    confirmedBarcode ? H * 0.892 : H * 0.82
+    confirmedBarcode ? H * 0.875 : H * 0.82
   );
 
   return canvas;
