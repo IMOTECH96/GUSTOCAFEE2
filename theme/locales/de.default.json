@@ -1,0 +1,57 @@
+{
+  "general": {
+    "skip_to_content": "Zum Inhalt springen",
+    "close": "Schließen",
+    "loading": "Wird geladen...",
+    "search_placeholder": "Im gesamten Shop suchen..."
+  },
+  "nav": {
+    "flavors": "Sorten",
+    "inside": "Röstung",
+    "shop": "Shop",
+    "range": "3er-Pack",
+    "store_cta": "Vor-Ort-Service",
+    "open_cart": "Warenkorb öffnen"
+  },
+  "cart": {
+    "title": "Warenkorb",
+    "empty_title": "Noch keine Artikel im Korb",
+    "empty_text": "Wähle eine Röstung im Shop, stelle dein 3er-Pack zusammen oder entdecke das Sortiment.",
+    "subtotal": "Zwischensumme",
+    "discount": "Rabatt",
+    "checkout": "Zur Kasse",
+    "remove": "Entfernen",
+    "continue_shopping": "Weiter einkaufen"
+  },
+  "product": {
+    "add_to_cart": "In den Warenkorb",
+    "sold_out": "Ausverkauft",
+    "unavailable": "Nicht verfügbar",
+    "quantity": "Menge",
+    "choose_options": "Optionen wählen",
+    "link_required": "Produkt im Theme-Editor verknüpfen"
+  },
+  "collection": {
+    "empty": "Keine Produkte in dieser Kollektion gefunden.",
+    "sort_by": "Sortieren nach",
+    "products_count": "Produkte"
+  },
+  "search": {
+    "title": "Suche",
+    "results_for": "Ergebnisse für",
+    "no_results": "Keine Treffer gefunden."
+  },
+  "not_found": {
+    "title": "Seite nicht gefunden",
+    "subtitle": "Die gesuchte Seite existiert leider nicht oder wurde verschoben.",
+    "back_home": "Zur Startseite"
+  },
+  "sections": {
+    "header": {
+      "name": "Kopfzeile"
+    },
+    "footer": {
+      "name": "Fußzeile"
+    }
+  }
+}

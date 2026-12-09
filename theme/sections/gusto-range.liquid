@@ -1,0 +1,164 @@
+{%- liquid
+  assign fallback_images = 'gusto-pouch-rossa.jpg,gusto-pouch-blu.jpg,gusto-pouch-superiore.jpg,gusto-pouch-arabica.jpg,gusto-pouch-classica.jpg' | split: ','
+  assign discount_active = section.settings.bundle_discount_active | default: false
+  assign target_cents = section.settings.bundle_target_price_cents | default: 5190
+-%}
+
+<section
+  id="range"
+  data-testid="range-section"
+  data-section-id="{{ section.id }}"
+  data-bundle-discount-active="{% if discount_active %}true{% else %}false{% endif %}"
+  data-bundle-target-price-cents="{{ target_cents }}"
+>
+  <div class="range-glow" style="--g: #eb9c5ab8;">
+    <div class="slot-box" data-range-slot="0" style="left: 50.2%; top: 37%;">
+      <span class="slot-btn pointer-events-none opacity-65" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </span>
+    </div>
+    <div class="slot-box" data-range-slot="1" style="left: 34.8%; top: 59.3%;">
+      <span class="slot-btn pointer-events-none opacity-65" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </span>
+    </div>
+    <div class="slot-box" data-range-slot="2" style="left: 64.8%; top: 59.3%;">
+      <span class="slot-btn pointer-events-none opacity-65" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </span>
+    </div>
+  </div>
+
+  <div class="range-grid">
+    <div>
+      <h2 class="range-head disp">
+        <span class="line-mask">
+          <span class="line-inner">BAU DEIN</span>
+        </span>
+        <span class="line-mask">
+          <span class="line-inner" style="transition-delay: 80ms;">
+            <span class="num-pill">3</span>ER PACK{% if discount_active %} &amp;{% endif %}
+          </span>
+        </span>
+        <span class="line-mask">
+          <span class="line-inner" style="transition-delay: 160ms;">
+            {%- if discount_active -%}
+              {{ section.settings.discount_headline | default: 'VORTEILSPREIS' | escape }}
+            {%- else -%}
+              {{ section.settings.standard_headline | default: 'FREI WÄHLEN' | escape }}
+            {%- endif -%}
+          </span>
+        </span>
+      </h2>
+
+      <div class="thumbs" role="group" aria-label="Sorten für das 3er-Paket wählen">
+        {%- for i in (1..5) -%}
+          {%- liquid
+            assign idx0 = i | minus: 1
+            assign k_prod = 'blend_' | append: i | append: '_product'
+            assign k_title = 'blend_' | append: i | append: '_title'
+            assign k_color = 'blend_' | append: i | append: '_color'
+            assign k_front = 'blend_' | append: i | append: '_front_image'
+            assign prod = settings[k_prod]
+
+            assign disp_name = settings[k_title]
+            if disp_name == blank and prod != blank
+              assign disp_name = prod.title | upcase
+            endif
+            if disp_name == blank
+              assign disp_name = 'SORTE ' | append: i
+            endif
+
+            assign disp_color = settings[k_color] | default: '#9fb0e3'
+            if prod != blank and prod.metafields.custom.gusto_color != blank
+              assign disp_color = prod.metafields.custom.gusto_color.value
+            endif
+
+            assign front_url = fallback_images[idx0] | asset_url
+            if settings[k_front] != blank
+              assign front_url = settings[k_front] | image_url: width: 600
+            elsif prod != blank and prod.metafields.custom.gusto_3d_front_image != blank
+              assign front_url = prod.metafields.custom.gusto_3d_front_image.value | image_url: width: 600
+            elsif prod != blank and prod.featured_image != blank
+              assign front_url = prod.featured_image | image_url: width: 600
+            endif
+          -%}
+          <button
+            type="button"
+            class="thumb-btn"
+            data-builder-thumb="{{ idx0 }}"
+            data-testid="builder-thumb-{{ idx0 }}"
+            aria-label="{{ disp_name | escape }} zum 3er-Paket hinzufügen"
+          >
+            <span class="thumb-square" style="background: {{ disp_color }};">
+              <img src="{{ front_url }}" alt="" class="thumb-pack" loading="lazy">
+              <span class="thumb-count" hidden></span>
+            </span>
+            <span class="thumb-label">{{ disp_name | escape }}</span>
+          </button>
+        {%- endfor -%}
+      </div>
+
+      <div data-range-error class="gusto-inline-error mt-4 max-w-md rounded-xl px-4 py-2.5 text-xs font-medium" role="alert" hidden></div>
+
+      <button id="buy" type="button" disabled>
+        <span>Noch 3 wählen</span>
+      </button>
+
+      <p class="mt-3 max-w-md text-xs leading-relaxed text-[#f8f2ea]/65">
+        {%- if discount_active -%}
+          {{ section.settings.discount_note | default: 'Automatischer Shopify-Rabatt wird direkt im Warenkorb und an der Kasse abgezogen.' | escape }}
+        {%- else -%}
+          Die gewählten 3 Packungen werden als einzelne Varianten zum regulären Shop-Preis in den Warenkorb gelegt (ohne aktiven Paket-Rabatt im Admin).
+        {%- endif -%}
+      </p>
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Gusto 3er-Pack Konfigurator",
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Wichtig: Aktivieren Sie einen Vorteils-Text erst, nachdem Sie in Shopify Admin unter 'Rabatte -> Automatische Rabatte' oder über Shopify Bundles eine echte Preisregel angelegt haben."
+    },
+    {
+      "type": "checkbox",
+      "id": "bundle_discount_active",
+      "label": "3er-Pack Rabatt ist im Shopify-Admin aktiv",
+      "default": false
+    },
+    {
+      "type": "number",
+      "id": "bundle_target_price_cents",
+      "label": "Anzeige-Zielpreis bei aktivem Rabatt (in Cent, z. B. 5190 = 51,90 €)",
+      "default": 5190
+    },
+    {
+      "type": "text",
+      "id": "discount_headline",
+      "label": "3. Zeile bei aktivem Rabatt",
+      "default": "SPAR 6,80€"
+    },
+    {
+      "type": "text",
+      "id": "standard_headline",
+      "label": "3. Zeile ohne aktiven Paket-Rabatt",
+      "default": "FREI WÄHLEN"
+    },
+    {
+      "type": "text",
+      "id": "discount_note",
+      "label": "Hinweis unter dem Button (bei aktivem Rabatt)",
+      "default": "Der automatische 3er-Pack-Rabatt wird verbindlich im Shopify-Checkout abgezogen."
+    }
+  ],
+  "presets": [
+    {
+      "name": "Gusto 3er-Pack Konfigurator"
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,89 @@
+<section class="gusto-subpage px-4 sm:px-8" data-section-id="{{ section.id }}">
+  <div class="mx-auto max-w-4xl" data-gusto-main-cart>
+    <div class="flex flex-wrap items-end justify-between gap-4 border-b border-black/10 pb-5">
+      <div>
+        <p class="mono text-xs uppercase tracking-[0.16em] text-black/55">{{ settings.store_brand | default: shop.name }}</p>
+        <h1 class="disp mt-1 text-3xl sm:text-5xl">{{ 'cart.title' | t }}</h1>
+      </div>
+      <a href="{{ routes.all_products_collection_url }}" class="text-xs font-semibold underline underline-offset-4">
+        {{ 'cart.continue_shopping' | t }}
+      </a>
+    </div>
+
+    <div id="gusto-main-cart-error" class="gusto-inline-error mt-5 rounded-xl px-4 py-3 text-xs font-medium" role="alert" hidden></div>
+
+    <div data-main-cart-empty {% if cart.item_count > 0 %}hidden{% endif %} class="py-16 text-center">
+      <p class="disp text-2xl text-black/75">{{ 'cart.empty_title' | t }}</p>
+      <p class="mx-auto mt-2 max-w-md text-sm text-black/60">{{ 'cart.empty_text' | t }}</p>
+      <a href="{{ routes.root_url }}" class="mt-6 inline-flex rounded-full bg-[#1d1a22] px-6 py-3 text-xs font-bold text-[#f8f2ea]">
+        {{ 'not_found.back_home' | t }}
+      </a>
+    </div>
+
+    <div data-main-cart-items class="mt-6 space-y-3">
+      {%- for item in cart.items -%}
+        <div class="flex flex-col justify-between gap-4 rounded-2xl border border-black/10 bg-white/80 p-4 sm:flex-row sm:items-center">
+          <div class="flex items-center gap-4 min-w-0">
+            <a href="{{ item.url }}" class="flex h-20 w-16 shrink-0 items-center justify-center rounded-xl bg-[#f1ede7] p-1.5">
+              {%- if item.image != blank -%}
+                <img src="{{ item.image | image_url: width: 200 }}" alt="{{ item.product.title | escape }}" class="h-full w-full object-contain">
+              {%- else -%}
+                <span class="mono text-[10px] text-black/45">KAFFEE</span>
+              {%- endif -%}
+            </a>
+            <div class="min-w-0">
+              <a href="{{ item.url }}" class="text-sm font-bold hover:underline">{{ item.product.title }}</a>
+              {%- unless item.product.has_only_default_variant -%}
+                <p class="mono text-xs text-black/60">{{ item.variant.title }}</p>
+              {%- endunless -%}
+              <p class="mono mt-1 text-xs text-black/65">{{ item.final_price | money }}</p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-4 sm:justify-end">
+            <div class="inline-flex items-center gap-2 rounded-full border border-black/15 px-2.5 py-1">
+              <button type="button" data-cart-qty-delta="-1" data-line-key="{{ item.key }}" data-current-qty="{{ item.quantity }}" class="h-6 w-6 rounded-full hover:bg-black/5">&minus;</button>
+              <span class="mono w-6 text-center text-xs font-medium tabular-nums">{{ item.quantity }}</span>
+              <button type="button" data-cart-qty-delta="1" data-line-key="{{ item.key }}" data-current-qty="{{ item.quantity }}" class="h-6 w-6 rounded-full hover:bg-black/5">+</button>
+            </div>
+            <span class="mono min-w-[76px] text-right text-sm font-bold tabular-nums">{{ item.final_line_price | money }}</span>
+            <button type="button" data-cart-remove="{{ item.key }}" class="p-1.5 text-black/50 hover:text-black" aria-label="{{ 'cart.remove' | t }}">&#10005;</button>
+          </div>
+        </div>
+      {%- endfor -%}
+    </div>
+
+    <div
+      data-main-cart-summary
+      {% if cart.item_count == 0 %}hidden{% endif %}
+      class="mt-8 rounded-3xl border border-black/10 bg-white/85 p-6"
+    >
+      <div class="flex items-center justify-between text-xs text-[#9c4c1b]" data-main-cart-discount {% if cart.total_discount == 0 %}hidden{% endif %}>
+        <span class="mono uppercase tracking-wider">{{ 'cart.discount' | t }}</span>
+        <span class="mono font-medium tabular-nums">&minus;{{ cart.total_discount | money }}</span>
+      </div>
+      <div class="mt-2 flex items-center justify-between">
+        <span class="text-base font-bold">{{ 'cart.subtotal' | t }}</span>
+        <span data-main-cart-total class="mono text-2xl font-bold tabular-nums">{{ cart.total_price | money }}</span>
+      </div>
+      <form action="{{ routes.cart_url }}" method="post" class="mt-5">
+        <button
+          type="submit"
+          name="checkout"
+          class="w-full rounded-full bg-[#1d1a22] py-3.5 text-sm font-bold text-[#f8f2ea] transition-transform hover:scale-[1.01]"
+        >
+          {{ 'cart.checkout' | t }}
+        </button>
+      </form>
+      {%- if settings.shipping_notice_text != blank -%}
+        <p class="mt-3 text-center text-xs text-black/55">{{ settings.shipping_notice_text | escape }}</p>
+      {%- endif -%}
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Warenkorb-Seite",
+  "settings": []
+}
+{% endschema %}

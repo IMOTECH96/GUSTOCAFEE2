@@ -1,0 +1,523 @@
+# Woofle — dog treats site with one travelling 3D pack
+
+Build a single-file, four-section landing page for a fictional dog treats brand called **Woofle**. The page sells five recipes. Its centrepiece is a real-time 3D pack (Three.js / WebGL). Every pack on the hero arc is 3D. The pack you pick in the hero then travels down the page as one object:
+- It flies into a pinned "what's inside" section and flips 180° at every step.
+- It spins through a storm of its own ingredients.
+- It lands exactly on its own card in the shop grid.
+
+The background of the hero and section 2 always takes the active recipe's colour. When the recipe changes, the new colour grows out as a circle from behind the centre pack.
+
+Recreate the page exactly as described below: every element, value, asset URL, font, animation and interaction.
+
+---
+
+## 1. Assets
+
+Every image and video is a direct Higgsfield result link. Images go through the images.higgs.ai resizer. Do not re-host, crop or slice any asset into separate files. Small items are shown as CSS `background-position` crops of one sheet, and as WebGL texture crops of that same sheet.
+
+| Asset | URL | How it is used |
+|---|---|---|
+| Pack sheet (transparent PNG, 2688 × 1520 source px, Higgsfield background remover result) | `https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261130_145413_b1274d7e-45d1-4518-8e49-1b8a462c65e3.png&w=2200&q=85` (raw result: `https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261130_145413_b1274d7e-45d1-4518-8e49-1b8a462c65e3.png`) | Set as the CSS custom property `--sheet` on `:root` (`url("…")`). Every `.spr` pack sprite uses it as `background-image`. The same URL is loaded once more as an `Image` with `crossOrigin="anonymous"` to build the WebGL textures (the server sends `Access-Control-Allow-Origin: *`). |
+| Intro clip (Kling 3.0, MP4, 1280 × 720, 5 s) | `https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261130_143639_716cfa91-d23b-466b-abc0-358ce9355913.mp4` | Full-screen intro video. Bone-shaped dog biscuits, blueberries, oat flakes, salmon, sweet potato and banana slices burst toward the camera on a flat periwinkle background. |
+| Three.js 0.160.0 | `https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js` | Loaded through an import map as `three`. |
+| RoomEnvironment | `https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/environments/RoomEnvironment.js` | Import map prefix `three/addons/` → `https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/`. Used for soft reflections on the pack. |
+
+### Crop boxes (source pixels, `[x, y, w, h]`)
+
+All five packs sit upright in one row on the pack sheet, every box the same size (486 × 754). Each pack is a matte stand-up doypack pouch with a zip seal at the top, cartoon dogs, bones and paws round the edges and a "100% NATURAL" badge. The art reads WOOFLE / recipe name / ingredients with a bone biscuit / "DOG TREATS | GRAIN FREE". The pack colour matches its recipe. Item index 1 is the one the page opens on.
+
+| # | Recipe | Pack box | Colour | Ingredient bit used |
+|---|---|---|---|---|
+| 0 | Salmon & Sweet Potato | 55, 206, 486, 754 | `#f2a98a` | bit 0 |
+| 1 | Blueberry Oat | 579, 208, 486, 754 | `#a7b4e3` | bit 1 |
+| 2 | Peanut Butter Banana | 1104, 208, 486, 754 | `#e9c98a` | bit 2 |
+| 3 | Pumpkin Spice | 1623, 209, 486, 754 | `#ee9e5c` | bit 3 |
+| 4 | Beef & Beet | 2144, 210, 486, 754 | `#c98d9c` | bit 4 |
+
+The ingredient bits sit in a second row below the packs on the same sheet:
+
+| Bit | Box | Content |
+|---|---|---|
+| 0 | 80, 1056, 402, 327 | salmon and sweet potato with a bone biscuit |
+| 1 | 603, 1081, 426, 308 | blueberries and oats with a bone biscuit |
+| 2 | 1138, 1061, 394, 325 | peanut butter and banana with a bone biscuit |
+| 3 | 1661, 1063, 403, 323 | pumpkin and cinnamon with a bone biscuit |
+| 4 | 2176, 1061, 394, 337 | beef jerky and beetroot with a bone biscuit |
+
+**CSS sprite crop.** For a box `(x, y, w, h)` with optional padding `pad`, first enlarge it: x − pad, y − pad, w + 2·pad, h + 2·pad. Then set:
+- `background-size`: `SW/w × 100%` horizontally and `SH/h × 100%` vertically, where SW × SH is the size of the sheet the box belongs to (2688 × 1520).
+- `background-position`: `x/(SW − w) × 100%` horizontally and `y/(SH − h) × 100%` vertically.
+
+Packs always use pad = 4. Bits use pad = 0.
+
+## 2. Fonts
+
+Self-host the latin WOFF2 files. In the standalone file they are base64 data URIs.
+
+| Family | Weights | Source | Role |
+|---|---|---|---|
+| Archivo Black | 400 | Google Fonts | Display caps: hero title, section headlines, outline numbers, card names, builder headline. Class `.disp`: uppercase, letter-spacing −0.01em, line-height 0.92. |
+| Inter (variable) | 100–900 | Google Fonts | UI text: nav, brand wordmark (800, tracking 0.06em), buttons. |
+| DM Mono | 400, 500 | Google Fonts | Captions, the "Autoplay" label, the Skip pill, the shop caption, the builder price and the count markers. |
+
+All four use `font-display: swap`. Before the pack backs are drawn on canvas, the code awaits `document.fonts.load` for Archivo Black 400, DM Mono 400 and 500, and Inter 700.
+
+The reel's display face is a rounded heavy sans that couldn't be identified. Archivo Black is the closest free match.
+
+## 3. Head, tokens and scaling
+
+- **Head:** title "Woofle: Grain-Free Dog Treats"; meta description "Five grain-free dog treat recipes, baked in small batches."; viewport `width=device-width, initial-scale=1, viewport-fit=cover`.
+- **Colour tokens:**
+  - `--ink` `#1d1a22` (text)
+  - `--cream` `#f8f2ea` (page and shop background)
+  - `--dark` `#191a1e` (builder background)
+  - `--flav` (the live recipe colour, default `#a7b4e3`)
+- **Ease token:** `--ease: cubic-bezier(.22,.8,.24,1)`.
+- **Scaling:**
+  - Hero unit: `--u = min(100vw/1440, 100vh/900)`. The hero is laid out on a 1440 × 900 frame centred in the viewport.
+  - Scrolling sections use a width unit: `--w = 100vw/1440`.
+  - Nav unit: `--n = min(100vw/1440, 1px)`.
+  - Section 2 uses a fixed 1440 × 900 frame (390 × 780 on phones), scaled with `transform: translate(-50%,-50%) scale(k)` from the centre of the viewport. Desktop k = min(vw/1440, vh/900); phone k = min(vw/390, vh/780).
+  - Below 820 px wide, a separate phone layout applies.
+- **Body:** `overflow-x: hidden`. While the intro plays, the body has class `locked`, which sets `overflow: hidden`.
+
+## 4. Layering (important)
+
+There is one `<canvas id="gl">`, the first element in `<body>`:
+- Styles: `position: fixed; inset 0; width 100vw; height = innerHeight px; z-index: 2; pointer-events: none`.
+- Every 3D pack on the page is drawn into it.
+- Section backgrounds are not positioned with a z-index, so they paint underneath the canvas.
+
+What sits above the canvas:
+- hero title (z 60), next button (z 60), Autoplay button (z 60)
+- nav (z 50)
+- intro (z 100)
+- section 2's front layer: a separate `position: fixed` element at z-index 3, described in §8
+
+What sits under the canvas:
+- hero counter (z 1), rings, floating bits
+- section 2's big outline number
+- everything in the shop and the builder
+
+The hero must not use `isolation` or create any other stacking context, or the title would fall under the canvas.
+
+## 5. The 3D pack
+
+### Geometry: one shared shape for every recipe
+
+The pack is 1 unit wide and BH = (754 + 8)/(486 + 8) ≈ 1.543 units tall (the aspect of the padded art crop). It is made of two surfaces, a front and a back. Each is a `PlaneGeometry(1, BH, 30, 64)`, with every vertex pushed out along z.
+
+For a vertex with plane UV (u, v), ex = |2u − 1| (0 at the centre line, 1 at the side edges). The profile is set by a `SHAPE` object, here `{"prof":"bag","crTop":0.07,"crBot":0,"puff":0.1}`:
+- **Seals:** a top seal band of 0.07, no bottom seal (shares of the height). Inside a seal band: z = 0.006 + 0.006·|sin(u·π·34)| (flat seal with crimp teeth).
+- **Everywhere else, a puffed pillow:** ev = min(top − topSeal, bottom − bottomSeal), where top = 1 − v and bottom = v.
+  - across = (max(0, 1 − ex^2.6))^0.62
+  - along = (clamp(ev/0.11, 0, 1))^0.7
+  - z = 0.012 + 0.1·across·along + 0.004·sin(23u + 31v)·across (the last term is a faint crinkle)
+
+The front surface uses +z. The back surface uses −z, with u mirrored in its UVs (u → 1 − u, applied after any change above) and every triangle's winding reversed so it faces outward. Recompute the normals for both.
+
+The two surfaces meet at the edges, so the pack is closed. One geometry pair is shared by every pack. Packs are drawn at HS = 0.84 of the original heights everywhere (arc slots, section 2 box, cards, slots, thumbnails), because this pack is wider than a pack (width/height 0.648).
+
+### Textures, per recipe
+
+**Front:** the pack's padded crop from the sheet, drawn into a canvas.
+- Canvas width = round((w + 8)·1.5·0.75); height = width·BH.
+- Source rect = box ± 4 px, multiplied by `naturalWidth/2688`, because the resizer serves a 2200 px wide image.
+
+**Back:** drawn in code inside the same silhouette.
+1. Draw the crop mirrored horizontally. This gives the alpha outline and the shading.
+2. With `source-atop`, fill the body between the seal bands with the recipe colour at 0.9 alpha. Fill the top and bottom bands (each 7.5% of the height) at 0.35 alpha, so the seal or lid texture still shows.
+3. Lay a horizontal sheen gradient over the body:
+
+   | Position | Colour |
+   |---|---|
+   | 0 | rgba(0,0,0,.10) |
+   | 0.28 | rgba(255,255,255,.14) |
+   | 0.5 | transparent |
+   | 0.8 | rgba(0,0,0,.04) |
+   | 1 | rgba(0,0,0,.14) |
+
+4. Draw the text and panels. W and H are the canvas width and height. Ink = the recipe colour mixed 78% toward `#1d1a22`.
+   - "WOOFLE" in Archivo Black at 0.085W, centred at 15% height.
+   - "<NAME> · 150 G" in DM Mono 500 at 0.042W, at 18.5% height.
+   - An info panel: a white rounded rectangle at 92% opacity, from x 15% to 85% and y 21.5% to 57.5% (radius 0.03W).
+     - "ANALYSIS" in Archivo Black at 0.058W, ink `#1d1a22`.
+     - "Per 100 g of treats" in DM Mono 0.032W.
+     - A solid rule.
+     - 7 rows, label on the left and value on the right, with a hairline under each: Protein 24% / Fat 9% / Fibre 4% / Moisture 12% / Ash 6% / Treats / day 3–5 / Grain none. The first two rows are DM Mono 500; the rest are 400. Rows are 3.4% of the height apart.
+   - "INGREDIENTS" in DM Mono 500 at 62% height. Below it, the recipe's ingredient list wrapped to 70% width, in DM Mono 0.034W with 2.2% line spacing:
+     - Salmon & Sweet Potato: "Salmon, sweet potato, chickpea flour, egg, flaxseed."
+     - Blueberry Oat: "Blueberries, gluten-free oats, chickpea flour, egg, coconut oil."
+     - Peanut Butter Banana: "Peanut butter, banana, chickpea flour, egg, honey."
+     - Pumpkin Spice: "Pumpkin, chickpea flour, egg, cinnamon, coconut oil."
+     - Beef & Beet: "Beef, beetroot, chickpea flour, egg, parsley."
+   - A barcode on a white rounded card at 73.5% height: bars of seeded random widths, with a small number line under them.
+   - "BAKED SLOW" in DM Mono 500 at 88.5% height.
+
+Both textures use `CanvasTexture`, `colorSpace = SRGB`, `anisotropy = 8`.
+
+### Materials, lighting and camera
+
+**Material:** each pack has its own `MeshPhysicalMaterial` for the front and for the back, so each pack can fade on its own:
+- `map` = the recipe texture; changing recipe only swaps the map
+- `transparent: true`, `alphaTest: 0.5`, so the silhouette follows the art
+- `roughness 0.45`, `metalness 0`, `clearcoat 0.5`, `clearcoatRoughness 0.32`, `envMapIntensity 0.42`
+
+**Lighting:**
+- Environment: `PMREMGenerator.fromScene(new RoomEnvironment(), 0.04)`
+- Ambient light: white, 0.55
+- Directional key light: white, 1.1, from (−0.6, 0.9, 1.4)
+- Renderer: `antialias`, `alpha`, sRGB output, no tone mapping
+- Pixel ratio: min(devicePixelRatio, 2), or 1.75 below 820 px wide
+
+**Shadow:** each pack has a soft contact shadow behind it. It is a separate plane, 1.25 × 1.04·BH units, using a 128 × 256 canvas texture: a radial gradient centred at (64, 88) with radius 40 (rgba(30,18,40,.55) at radius 4 fading to transparent at 40), drawn with `setTransform(1, 0, 0, 2, 0, 0)` into 128 × 128, so it becomes an ellipse centred 176 px down that ends exactly at the canvas edges and is never cut off, with `depthWrite: false` and `renderOrder −1`:
+- Position: 32% of the pack's height lower than the pack, and 0.32·height behind it, so the soft shadow pools just under the pack.
+- Same z-rotation as the pack.
+- Width scaled by max(0.3, |cos(ry)|), so it narrows when the pack turns edge-on.
+- Opacity 0.5·opacity·shadow factor.
+
+**Camera:**
+- D = clamp(1500·min(vw/1440, vh/900), 1000, 2200)
+- `PerspectiveCamera` at (0, 0, D), fov = 2·atan((vh/2)/D) in degrees, near 10, far 4D
+
+At this fov, one world unit equals one CSS pixel at z = 0.
+
+**Placing a pack from a screen-space state** `{x, y, h, rz, ry, rx, z, op, sx, sy, shadow}` (x, y = the centre in viewport px; h = the height in px; angles in CSS degrees):
+- group position = (x − vw/2, vh/2 − y, z)
+- scale = h/BH, multiplied by sx on x and by sy on y
+- rotation order `ZYX` (so the CSS `rotateZ(rz) rotateY(ry)` order holds), with rotation = (rx·π/180, ry·π/180, −rz·π/180)
+- the pack is hidden when op ≤ 0.01
+
+## 6. Section 1 — Hero carousel (`#flavors`)
+
+- **Size and background:** height 100svh (minimum 300 px), `overflow: hidden`, background `var(--flav)`.
+- **Children, in order:**
+  1. `.reveal`: absolute, inset 0, background `var(--rv)`, `clip-path: circle(0 at 50% 50%)`. This is the colour-change layer.
+  2. `.rings`: centred at 50% / 41%, 2200u square, `repeating-radial-gradient(circle, rgba(255,255,255,.13) 0, rgba(255,255,255,.02) 40u, rgba(255,255,255,.13) 80u)`, masked by `radial-gradient(circle, #000 0 22%, rgba(0,0,0,.55) 34%, transparent 52%)`.
+  3. `.bits`: five floating ingredient sprites.
+  4. `.arc`: a transparent hit area for touch swipes (`touch-action: pan-y`).
+  5. The next (→) button, the title (h1), the counter and the Autoplay button.
+
+### Arc layout (3D packs drawn on the canvas)
+
+The arc centre is (cx, cy):
+- cx = vw/2
+- desktop: cy = heroHeight/2 − 78u
+- phone (<820 px): cy = 40% of the hero height, with u = min(vw/560, heroHeight/980) and an extra x spread of 1.02
+
+The slots are defined by the offset k from the centre:
+
+| \|k\| | dx (u) | dy (u) | height (u) | rz (°) | ry (°) |
+|---|---|---|---|---|---|
+| 0 | 0 | 0 | 430 | 0 | 0 |
+| 1 | 245 | 24 | 330 | 4 | 16 |
+| 2 | 452 | 44 | 312 | 8 | 26 |
+| 3 | 660 | 80 | 296 | 12 | 34 |
+| 4 | 860 | 118 | 280 | 15 | 40 |
+
+- **Between slots:** interpolate linearly for fractional k. dx, rz and ry take the sign of k; |k| is capped at 4.
+- **Depth:** z = −|k|·34u.
+- **Fade:** opacity is 1 up to |k| = 3.3, then fades to 0 by |k| = 3.9.
+- **Height:** the drawn height is the slot height × u × HS (0.84).
+
+**Pack index:** a float `pos` (the pack index at the centre) is tweened. An integer `target` is the selected pack. The pack at index j has recipe j mod 5 and offset k = j − pos. A pool of 11 packs covers j = floor(pos) − 5 … floor(pos) + 5. The selected pack jT = round(target) is not drawn from the pool; it is the **traveller** (§10).
+
+**Idle float**, per pack: b = sin(now/4600·2π + 1.37j). y −= (0.5b + 0.5)·9u, and rz += 0.4b.
+
+### Hero text and controls
+
+- **Title** (`#title`, h1, Archivo Black):
+  - Centred, top = 50% + 265u, 96u, ink colour, `aria-live="polite"`.
+  - On desktop the size is min(96u, 760u·100/w), where w is the name's width in Archivo Black at 100px (measured on a canvas). Long names such as "SALMON & SWEET POTATO" shrink so they never run into the counter. The size is set when the swap starts, on resize, and once the font has loaded.
+  - Each word is a no-wrap inline-block of per-letter spans, so a narrow screen breaks between words, never inside one.
+- **Counter** (`#count`):
+  - Archivo Black, 200u, transparent fill with a 1.5px rgba(255,255,255,.9) text stroke.
+  - Top 50% + 215u, right edge 28u inside the 1440 frame, z 1 (under the packs).
+  - Shows the recipe number "01"–"05".
+- **Next button** (`#play`, aria-label "Next recipe"):
+  - White circle, 52u, centred at 50% / 50% + 200u, shadow 0 6px 20px rgba(40,28,60,.12).
+  - Contains an 18u ink right arrow: a shaft and a chevron head, 1.9 stroke, round caps.
+  - Hover: scale 1.08 and the arrow nudges 2px right. Active: scale 0.94. Click advances one pack.
+- **Autoplay toggle** (`#auto`, advances every 3200 ms of no interaction):
+  - Position: right 40u inside the frame, top 50% + 170u.
+  - A 26 px ring (1.3px white border) holding a pause glyph (two rounded bars) or a play glyph, followed by "AUTOPLAY" in DM Mono 500, 11px, tracking 0.14em, white.
+  - `aria-pressed` reflects the state. On by default (off under reduced motion).
+  - When on, it advances one pack every 3200 ms of no interaction, only while the hero is at least 60% in view and the tab is visible.
+- **Floating bits** (sprites, blurred 1.5px):
+
+  | Position (x / y of the hero) | Base size (u) | Rotation | Bit |
+  |---|---|---|---|
+  | .12 / .20 | 120 | −18° | 0 |
+  | .86 / .18 | 96 | 22° | 2 |
+  | .07 / .74 | 84 | 12° | 3 |
+  | .655 / .15 | 78 | −10° | 4 |
+  | .205 / .885 | 70 | 30° | 1 |
+
+  - Sizes are 1.3× on phones, and bits 1, 3 and 4 are hidden there.
+  - After the entrance, each fades from 0 to 0.6 over 900 ms (delay 300 + 90i ms).
+  - Then each drifts forever with a composite-add animation: translate (±12–14 px, −(22 + 3i) px) and rotate ±10–12° and back, over 7000 + 900i ms, ease-in-out.
+
+### Changing recipe (measured frame by frame from the reference)
+
+**Drag** (mouse or touch, pointer events on `.arc`, which has `touch-action: pan-y` so vertical swipes still scroll the page):
+- **Start:** `pointerdown` (primary button) records the start x and the current `pos`. The drag only begins once the pointer has moved more than 6px horizontally. At that point the running tween stops, the pointer is captured, and `body.dragging` is set (cursor `grabbing`, no text selection).
+- **While dragging:** pos = pos0 − dx/slotPx, where slotPx = 245u × the x spread. The packs follow the pointer live along the arc, and every arc rule (scale, tilt, depth, fade) applies at the fractional position.
+- **Velocity:** the code keeps a smoothed velocity in slots per ms (each new sample lerped in at 0.4).
+- **Release:** the packs snap to round(pos + clamp(v·220, −2, 2)), so a flick carries on by up to two extra packs. The snap goes through `goTo` over max(380, 650·min(1, |to − pos| + 0.35)) ms with the glide curve. The recipe change (colour circle, title, counter) fires on release if the centre recipe changed.
+- **Cancel:** a `pointercancel` (such as the browser taking over a vertical scroll) snaps the same way unless the packs are already within 0.02 of a slot.
+- **Autoplay** is paused while a drag is in progress, and every move counts as interaction.
+
+**Tap or click** (a press that moved 6px or less): raycast from the point against the visible 3D packs. Hitting a pack k slots away runs `goTo(target + k)`.
+
+**Other controls:** the → next button and the → key run +1; the ← key runs −1. The arrow keys only work while the hero is at least half in view.
+
+**Cursor (mouse only):** a pointer over a pack (raycast on mousemove), `grab` elsewhere on the hero, `grabbing` while dragging.
+
+**Slide:** `pos` tweens to the new target over 650 ms, plus 160 ms per extra slot, with `cubic-bezier(.25,.75,.2,1)` solved per frame. This curve is fitted to the reel: half the distance in about 130 ms, then a long, soft glide to rest.
+
+**At 12% of the slide:**
+- **Colour reveal (feathered circle):**
+  - `.reveal` gets `--rv` = the new colour.
+  - Its `mask-image` (with the `-webkit-` prefix) is set every frame to `radial-gradient(circle at cx cy, #000 (r − f), transparent r)`, where r = R·ease(t), the feather f = max(60px, 0.35r), and R = 1.45 × the distance from the arc centre to the farthest hero corner.
+  - It runs over 420 ms with the same glide curve, driven from the frame loop.
+  - When it finishes, `--flav` = the new colour (so section 2 changes too), `--rv` resets to transparent and the mask is cleared. A new click finishes any running reveal at once.
+- **Title letter-rise with fade:**
+  - Old letters move to −110% and fade to 0 over 300 ms, `cubic-bezier(.45,0,.75,.3)`, staggered 11 ms per letter.
+  - New letters rise from +110% and fade from 0 over 620 ms, `cubic-bezier(.22,1,.36,1)`, with a 120 ms delay plus 22 ms per letter.
+  - The direction flips when going backwards.
+- **Counter, soft crossfade:**
+  - Out: drifts up 10px and fades over 220 ms, `cubic-bezier(.5,0,.75,0)`.
+  - The text swaps 60 ms later.
+  - In: rises from 14px below and fades up over 380 ms, `cubic-bezier(.22,1,.36,1)`. Both use the CSS `translate` property.
+
+**Smooth scrolling (desktop mouse or trackpad only):**
+- Wheel events are intercepted (non-passive, `preventDefault`) and added to a target scroll position, clamped to the page height.
+- Each frame, the page glides toward the target: current += (target − current)·(1 − e^(−dt/120 ms)), followed by `scrollTo`. It stops within 0.5 px.
+- It is skipped for ctrl+wheel, sideways wheel, touch devices, reduced motion and while the intro locks the body.
+- A key press or pointer press hands control back to native scrolling.
+
+**Also on every recipe change:**
+- The shop card of that recipe gets class `live`, which hides its flat sprite because the 3D pack sits there.
+- If section 2 is on step 04, its headline fades to the new recipe name.
+
+## 7. Intro → hero entrance
+
+- **Intro layer** (`#intro`): fixed, inset 0, z 100, background `#a7b4e3`. The video covers it (`object-fit: cover`), muted, `playsinline`, `preload="auto"`.
+- **Skip pill:** top 28u, right 36u, 38px tall, 18px side padding, radius 99px, white at 85% with an 8px backdrop blur, DM Mono 500 12px, tracking 0.12em, uppercase "Skip intro". Clicking it enters the hero at once.
+- **Playback:** start playback at 0.55 s as soon as the video can play. The script runs as a module after three.js loads, so check `readyState ≥ 3` first and start immediately if it is already ready. Otherwise wait for `canplay`.
+- **Logo:** at 4.6 s (or on `ended`, on `error`, or if playback hasn't started after 3.5 s), pause and switch the intro to a cream background showing the logo stamp: a 120u circle mark plus "WOOFLE" in Inter 800, 72u, tracking 0.06em. The stamp pops from scale 0.72 / opacity 0 to 1.04 at 70% to 1, over 380 ms ease-out. Hold for 650 ms, then enter the hero.
+- **Failsafe:** if the hero hasn't been entered after 9 s, enter it.
+
+**Hero entrance:**
+- The intro hides and the body unlocks.
+- The nav slides from −110% to 0 over 900 ms, `cubic-bezier(.22,.9,.24,1)`.
+- The rings fade and scale from 0.85 to 1 over 1100 ms ease-out.
+- The next button, counter and Autoplay fade in over 600 ms at delays of 500, 620 and 740 ms.
+- `pos` tweens from −2.6 to 1 over 1700 ms with `cubic-bezier(.16,1,.3,1)`, so all the packs sweep in from the right and land softly along the arc.
+- Autoplay waits 3200 ms after any interaction.
+- The bits start drifting.
+- The starting recipe is Blueberry Oat (index 1, counter "02").
+
+## 8. Section 2 — "Inside" (`#inside`), pinned, with the pack flipping
+
+**Structure:**
+- The section is 500vh tall with background `var(--flav)`.
+- `.pin` is `position: sticky; top 0; height 100svh; overflow hidden`. It holds:
+  - `.in-dark`: an overlay of `#120d16` at opacity 0, used for the storm.
+  - The back frame (1440 × 900, scaled), which holds the outline step number `.in-num` and an empty placeholder box `#inBar`. The 3D pack is drawn into that box's screen rectangle.
+    - `.in-num`: Archivo Black 428px, left 510 / top 240 / width 640, centred, transparent with a 1.6px white stroke.
+    - `#inBar`: left 641.0, top 165.5, 377.9 × 583 (the original 330 × 694 box, scaled to this pack's proportions and HS, kept centred).
+- **Front layer:** a separate element after the section, `#inFront`, `position: fixed`, 100vw × 100svh, z 3, `pointer-events: none`. A sticky element is its own stacking context, so it cannot rise above the canvas; this fixed layer can.
+  - Each frame, its transform is `translateY(pinY)`, where pinY = section top if that is > 0; otherwise section bottom − vh if the bottom is above the viewport bottom; otherwise 0. That reproduces sticky.
+  - It is only visible while the section intersects the viewport.
+  - It holds a second 1440 × 900 scaled frame and the storm layer:
+    - **Headline** `.in-head`: Archivo Black 88px, cream, line-height 0.93, left 40 / top 300.
+    - **Step icons** `.in-icons`: left 1292 / top 310, a 4px grid of four 66px circles with a 1.5px white border and 26px line icons (leaf, four grains, heart, bolt; aria-labels "Step 1: real food" … "Step 4: your recipe"). The active one is filled cream with ink icons. The icons take pointer events; clicking one smooth-scrolls to the middle of that step.
+    - **Caption** `.in-cap`: DM Mono 14px, tracking 0.14em, uppercase, white at 92%, right-aligned at right 42 / top 596.
+
+**Scroll mapping:** p = clamp(−sectionTop/(sectionHeight − vh)).
+- Steps: step = floor(min(p, 0.759)/0.19), giving 4 steps.
+- Storm: q = clamp((p − 0.76)/0.24).
+
+**Steps:**
+
+| Step | Headline | Caption | Pack angle (ry) |
+|---|---|---|---|
+| 01 | REAL FOOD, / FIRST | Fish, fruit, veg. / Nothing you can't say. | 0° (front) |
+| 02 | BAKED SLOW, / WAGGED FAST | Real food. / No fillers. | 180° (back, info panel) |
+| 03 | PACKED / SAME DAY | Baked at dawn. / Sealed by noon. | 360° (front) |
+| 04 | the selected recipe's name, one word per line (shown at 0.72em when a word is longer than 9 letters) | Grain free. / Vet approved recipes. | 720° (a full extra turn back to the front) |
+
+**The flip** (measured from the reference):
+- **Trigger:** each step change starts a time-based tween, not scroll-scrubbed, from the current angle to the step's angle.
+- **Duration:** 720 ms per 180° (clamped to 0.4–2 half turns), with a sine ease-in-out: −(cos(πt) − 1)/2. The pack is edge-on at the midpoint.
+- **Text change:** at 38% of min(duration, 720 ms), the headline, outline number and caption each do the soft crossfade: drift up 10px and fade over 240 ms, swap 40 ms later, then rise from 14px below and fade in over 460 ms.
+- **Pose in section 2:** rz = 14° (the top leans right), plus a bob of sin(now/2600·2π)·6 px on y. The shadow factor is 1.
+
+**Storm** (q from 0 to 1, between section 2 and the shop):
+- The front frame fades as 1 − clamp(4q). The outline number fades the same way. `.in-dark` opacity = clamp(3.5q)·0.42.
+- The pack keeps spinning: ry += 720°·q.
+- 20 sprite pieces fly out in a single wave. There's no looping: each piece flies out once.
+  - 70% use the selected recipe's ingredient bit; the rest use random bits.
+  - Each piece has a seeded random angle a, phase ph = i/20 (+ up to 0.03), spin of ±360°, and size factor 0.7–1.4.
+  - s = clamp((q − 0.45·ph)/0.55). A piece is hidden while s is 0 or 1.
+  - R = 0.55·hypot(vw, vh); base size = 0.085·min(vw, vh)
+  - radius = (0.06 + s^1.5·0.95)·R
+  - position = centre + (cos a·radius, sin a·radius·0.8)
+  - scale = (0.2 + 1.7s)·size
+  - rotation = spin·s
+  - opacity = sin(πs)·clamp(5q)·clamp(6(1 − q))
+  - Hidden at q ≤ 0, at q ≥ 1, and under reduced motion.
+
+## 9. Section 3 — Grab a pouch (`#shop`)
+
+**Layout:**
+- Background cream. Padding 96w / 39w / 80w.
+- **Headline** "GRAB / A POUCH": Archivo Black 94w, line-height 0.86. It reveals line by line: each line slides up from 105% inside an overflow mask over 1 s with `--ease`, with the second line delayed 80 ms, triggered once at 18% visibility.
+- **Caption** "Five recipes. Baked in / small batches. Pick their / favourite (or try them all).": DM Mono 15.5w, line-height 1.42, absolute at left 1128w / top 132w. It fades up 24px over 1 s.
+- **Cards:** a 5-column grid with 18w gaps, margin-top 24w, perspective 1200px.
+  - Each card is 390w tall, radius 22w, background = the recipe colour, `transform-style: preserve-3d`.
+  - The name is in Archivo Black 30.5w, colour `#fbf7f2`, centred at top 26w, split into two lines at the first space.
+  - The pack sprite `.pk` is 138.9w × 214.2w, centred at top 124.4w, `translateZ(30px)`, with a drop shadow of 12w blur.
+  - The add button is a 44w circle (minimum 34px), dark, with a 2px white ring and a "+" icon, at bottom-right 16w / 15w, `translateZ(40px)`. Hover: scale 1.1.
+  - The cards fade up in a stagger of 80 ms each.
+
+**Interactions:**
+- **Tilt** (fine pointers only): translateY(−8px) rotateX(−y·12°) rotateY(x·12°), where x and y are the pointer position inside the card (−0.5 to 0.5). The shadow becomes 0 24px 40px −18px rgba(40,30,20,.35) and the transition is .15s. Leaving the card resets it.
+- **Press:** scale 0.97 while the pointer is down.
+- **Click a card's pack:** a squash "poke" over 500 ms: (1.06, 0.93) at 30%, (0.97, 1.04) at 60%, then back to normal. On the live card, the squash is applied to the 3D pack's scale.
+- **"+":** adds a pouch of that recipe to the cart (badge +1) with the fly-to-cart animation from the card's pack (§11). Its aria-label is "Add a pouch of <name> to the cart".
+
+## 10. The traveller: one pack, hero → section 2 → its card
+
+Every frame, the selected pack jT is placed from three anchor states:
+- **A (hero):** its arc state at k = jT − pos, including the idle float.
+- **B (section 2):** the centre and height of `#inBar`'s current bounding rectangle. rz 14°, ry = the flip angle plus the storm spin, plus the bob.
+- **C (card):** the centre and height of that recipe's card `.pk` rectangle (this follows the card's hover transform).
+  - rz = 0, ry = the nearest whole turn of B's angle + tiltX·14°, rx = −tiltY·14°, z = 30, shadow 0.7.
+
+Blending between them:
+- p1 = clamp(1 − sectionTop/vh) for section 2 coming up the viewport.
+- p3 = clamp((vh − shopTop)/(0.7vh)) for the shop coming up after the pin releases.
+- State = A, then lerp(A, B, easeInOut(p1)) when p1 > 0, then lerp(B, C, easeInOut(p3)) when p3 > 0. Every field (x, y, h, rz, ry, rx, z, op, shadow) is interpolated linearly.
+
+Effects during the journey:
+- While p1 rises, the other hero packs fade: opacity × (1 − clamp(1.6·p1)).
+- On phones, the first time p3 rises above 0 the cards strip scrolls smoothly to centre the selected card.
+- On the live card the flat sprite is hidden (`.gl .card.live .pk { visibility: hidden }`), so the 3D pack sits exactly in its place and stays there.
+
+## 11. Section 4 — Build your 3 pack (`#range`)
+
+**Layout:**
+- Background `#191a1e`, cream text, min-height 100svh, overflow hidden.
+- Padding: top max(92w, (100vh − 540w)/2), sides 50w, bottom 100w.
+- **Headline** "BUILD YOUR / [3] PACK & / SAVE $1.49": Archivo Black 72.5w, line-height 0.93, line-by-line reveal. The "3" sits in a cream rounded box, 74w × 72w, radius 14w, dark text, 0.86em.
+- **Glow:** a circle 600w across at left 740w, top = the padding top − 80w.
+  - Background `radial-gradient(circle, var(--g) 0, color-mix(in srgb, var(--g) 50%, transparent) 32%, transparent 68%)`.
+  - `--g` = the last-picked recipe colour at 0.72 alpha (default `#ee9e5c` at 0.72 alpha).
+  - It pulses from opacity 0.55 to 1 over 600 ms on every change.
+- **Slots:** three slots in the glow at (50.2%, 37%), (34.8%, 59.3%) and (64.8%, 59.3%), each 170w × 240w.
+  - An empty slot shows a 48w dark "×" button with a 2px cream ring.
+  - A filled slot shows the pack sprite (105.6w × 163w, drop shadow 14w), rising from −40w / scale 0.8 over 550 ms. The "×" moves up 108w and scales to 0.85; clicking it removes that pack.
+- **Thumbnails:** a row of five, 24w gap, margin-top 36w. Each has:
+  - a 107w square in the recipe colour with the sprite (41.4w × 63.8w), lifting 4px on hover
+  - the name in Inter 800 at 11w, uppercase
+  - a 24w ring that shows ✓ for one in the pack, or a count for more than one
+  - Clicking a thumbnail adds that recipe to the first empty slot.
+- **Buy button** (`#buy`), below the thumbnails:
+  - A cream pill, 54w tall (minimum 44px), Inter 700 16w (minimum 14px), with the price "$7.48" in DM Mono 500 at 70% opacity.
+  - Disabled at 0.38 opacity, with the label "Pick N more", until all 3 slots are full.
+  - Clicking it:
+    1. The three slot packs fly into the basket one after another.
+    2. 60 ms later the pack empties, and the button shows "Added to cart" on a `#ee9e5c` background at full opacity for 1600 ms.
+    3. Then it returns to "Pick 3 more", so another pack can be built and added.
+  - Each item lands on the badge on the nav basket chip (18px dark pill, DM Mono 10.5px). The badge pops in from scale 0 and bounces from 1.5 to 1 over 350 ms. A 3 pack counts as 1 item, a single pouch as 1.
+
+**Fly to cart:**
+1. For each source pack image, a fixed-position copy is made at the source's exact rectangle. It uses the same sheet with the source's computed `background-size` and `background-position`, z 70, `pointer-events: none`, and a drop shadow of 0 10px 14px rgba(0,0,0,.25).
+2. The copy flies over 900 ms (`cubic-bezier(.5,0,.2,1)`, staggered 120 ms per pack) along three keyframes, aimed at the basket chip's centre (d = basket centre − source centre):
+
+   | Keyframe | Position | Scale | Rotation | Opacity |
+   |---|---|---|---|---|
+   | Start | 0 | 1 | 0° | 1 |
+   | 45% | 40% of d, lifted by min(160, 0.35·\|dy\| + 60) px | 0.45 + k | −10° | 1 |
+   | End | d | k = min(0.2, 30px / source height) | −18° | 0.15 |
+
+3. As each copy lands, it is removed and the basket bumps (scale 1 → 1.18 → 1 over 320 ms). After the last one, the cart count updates.
+4. Under reduced motion, the count updates with no flight.
+
+**Starts full:** the first time the section is 30% in view, if the visitor hasn't touched the pack yet, it fills with the selected recipe, then the next two, at 250, 410 and 570 ms.
+
+## 12. Nav
+
+- **Nav:** fixed, z 50, 94n tall, padding 0 37n 0 42n. Ink colour, which turns to cream on the builder.
+- **Left:** the brand: a 36n circle mark (an ink disc with a cream glyph, SVG path `M18 17.5c3.6 0 6.6 3.3 6.6 6.1 0 2.3-2 3-3.6 3-1.3 0-2-.7-3-.7s-1.7.7-3 .7c-1.6 0-3.6-.7-3.6-3 0-2.8 3-6.1 6.6-6.1z M11 12.2a2.3 2.9 0 1 1 0 5.8 2.3 2.9 0 0 1 0-5.8z M25 12.2a2.3 2.9 0 1 1 0 5.8 2.3 2.9 0 0 1 0-5.8z M15.4 7.8a2.3 2.9 0 1 1 0 5.8 2.3 2.9 0 0 1 0-5.8z M20.6 7.8a2.3 2.9 0 1 1 0 5.8 2.3 2.9 0 0 1 0-5.8z` on a 36 × 36 viewBox) and "WOOFLE" in Inter 800, 15.5n, tracking 0.06em.
+- **Centre:** a frosted pill with a 1.5px white border, white at 8%, 10px backdrop blur, 5n padding, holding four links: Recipes, Inside, Shop, Range (14.5n, 500; 600 when active).
+  - A white highlight slides under the active link: left and width animate over 0.5s with `--ease`.
+  - The active link is the last section whose top is above 35% of the viewport.
+  - Over the shop, the pill uses an ink border at 14% and white at 35% (class `.light`). Over the builder, the whole nav goes `.dark`: cream text, the mark inverted, and a "First dibs" in `#ee9e5c`.
+- **Right:**
+  - a "% OFF" chip (37n tall, 1.5px border)
+  - a basket chip (44 × 37n) with the cart badge
+  - an ink "First dibs" pill (37n, 14.5n, 600)
+- **No other nav items.**
+
+## 13. Phone layout (< 820 px) and other sizes
+
+- **Nav:** 64px tall; the pill moves to a fixed bottom bar (bottom 14px + safe area, white at 55%), links 34px tall; the "% OFF" chip is hidden.
+- **Hero:**
+  - Title at bottom 120px + safe area, clamp(40px, 12.5vw, 64px), wrapping between words.
+  - Counter at top 76 / right 14, 56px.
+  - Autoplay at top 142 / right 16.
+  - Next button 48px, placed above the title.
+  - Title size = min(clamp(40px, 12.5vw, 64px), (vw − 36)·100/w), where w is the longest word's width at 100px. Long names always fit the screen.
+  - Rings 1500px across with 30/60px bands.
+- **Section 2:** a 390 × 780 frame.
+  - Headline left 16 / top 84, 40px.
+  - Outline number centred at top 250, 210px.
+  - Pack box left 103.5 / top 226.9, 183 × 282.2.
+  - Icons in a centred row of 52px at bottom 118.
+  - Caption centred at bottom 80, 11.5px.
+- **Shop:**
+  - Headline 62px.
+  - The caption flows under it (13.5px).
+  - The cards become a horizontal snap strip: each 68vw (maximum 300px), min(108vw, 440px) tall, radius 18; pack 31% × 60% at top 28%; "+" 44px.
+- **Builder:**
+  - Headline 44px.
+  - The glow becomes a centred square, min(100%, 360px).
+  - Slots 90 × 130 with 52 × 110 packs.
+  - Thumbnails share the full width at 18.4% each.
+  - The buy button is full width.
+- **≤ 359 px:**
+  - The wordmark is hidden.
+  - Pill links get 11px padding at 13px.
+  - Thumbnail labels are 8px.
+  - The builder headline is 40px; the glow is 88% wide.
+- **Phone landscape:** the title is at bottom 12px, 36px; the next button sits under the arc; the counter is 40px.
+- **Desktop-width but short (≥ 820 px wide, ≤ 560 px tall):** the counter moves to top 72 / right 24 at 52px, and Autoplay to top 136 / right 26.
+- **3D on phones:** it works the same way; the canvas pixel ratio is capped at 1.75.
+
+## 14. Reduced motion
+
+`prefers-reduced-motion: reduce` turns off all CSS animations and transitions and skips the intro entirely: the hero enters at once on Blueberry Oat. It also:
+- turns Autoplay off
+- makes recipe changes instant (no slide or reveal)
+- removes the idle float and the bob
+- makes the section 2 flips instant
+- hides the storm pieces and stops the storm spin
+- makes the bits static at 0.55 opacity
+- makes smooth scrolling instant
+
+## 15. Acceptance checklist
+
+1. The intro plays from 0.55 s to 4.6 s, then the logo stamp pops, then the hero enters with the packs sweeping in on the arc. Skip works.
+2. Seven 3D packs sit on the arc with real perspective, a soft shadow and a gentle float. The centre pack is the largest.
+3. Dragging the arc (it follows the pointer, flicks carry on), clicking any pack or pressing the → button slides the arc with a fast start and a soft 650 ms glide to rest, with a feathered colour circle growing from behind the centre pack and the title rising and fading in letter by letter. The counter shows 01–05.
+4. Autoplay advances every 3.2 s and can be paused.
+5. Scrolling down (gliding on desktop) lifts the centre pack into section 2 while the others fade.
+6. Each step flips the pack 180° with a soft sine ease: the back shows the info panel and step 04 shows the recipe name.
+7. The storm darkens the page while one wave of 20 ingredient pieces flies outward once and the pack spins.
+8. The pack lands on exactly its own recipe's card, follows the card's tilt and squashes when clicked. Every other card shows its flat sprite.
+9. The builder starts with three packs (the selected recipe plus the next two). × removes a pack and thumbnails add packs. A card's "+" flies its pack into the basket. Add to cart flies all three packs into the basket, empties the pack for a new pick, and the badge counts items.
+10. There is no horizontal scroll at any width, and nothing overlaps or is cut off at 1440 × 900, 390 × 844, 320 px, 844 × 390 or 768 × 1024.
+11. The only network hosts are images.higgs.ai, d8j0ntlcm91z4.cloudfront.net and cdn.jsdelivr.net. All four font faces report "loaded".

@@ -1,0 +1,67 @@
+<div
+  id="gusto-cart-drawer"
+  class="fixed inset-0 z-[120] flex justify-end bg-black/45"
+  role="dialog"
+  aria-modal="true"
+  aria-label="{{ 'cart.title' | t }}"
+  hidden
+>
+  <div
+    class="flex h-full w-full max-w-md flex-col bg-[#f8f2ea] text-[#1d1a22] shadow-2xl"
+    data-testid="cart-drawer"
+  >
+    <div class="flex items-center justify-between border-b border-black/10 px-6 py-5">
+      <div>
+        <h2 class="disp text-2xl tracking-tight">{{ 'cart.title' | t }}</h2>
+        <p class="mono mt-0.5 text-xs uppercase tracking-wider text-black/60">
+          <span data-gusto-cart-count-text>{{ cart.item_count }}</span> Artikel · {{ settings.store_brand | default: shop.name }}
+        </p>
+      </div>
+      <button
+        type="button"
+        data-gusto-close-cart
+        class="flex h-10 w-10 items-center justify-center rounded-full border border-black/15 transition-colors hover:bg-black/5"
+        aria-label="{{ 'general.close' | t }}"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div id="gusto-cart-shipping" class="border-b border-black/8 bg-white/55 px-6 py-3" hidden>
+      <div class="flex items-center justify-between gap-2 text-xs">
+        <span class="inline-flex items-center gap-1.5 font-medium text-[#1d1a22]" data-shipping-msg></span>
+        <span class="mono text-[11px] text-black/55" data-shipping-pct>0%</span>
+      </div>
+      <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/10">
+        <div class="h-full rounded-full bg-[#1d1a22] transition-all duration-300" style="width: 0%" data-shipping-bar></div>
+      </div>
+    </div>
+
+    <div id="gusto-cart-error" class="gusto-inline-error mx-6 mt-4 rounded-xl px-4 py-2.5 text-xs font-medium" role="alert" hidden></div>
+
+    <div id="gusto-cart-body" class="flex-1 overflow-y-auto px-6 py-5"></div>
+
+    <div id="gusto-cart-footer" class="border-t border-black/10 bg-white/75 px-6 py-5" hidden>
+      <div id="gusto-cart-discount-row" class="mb-1.5 flex items-center justify-between text-xs text-[#9c4c1b]" hidden>
+        <span class="mono uppercase tracking-wider">{{ 'cart.discount' | t }}</span>
+        <span id="gusto-cart-discount-val" class="mono font-medium tabular-nums"></span>
+      </div>
+      <div class="mb-4 flex items-center justify-between">
+        <span class="text-sm font-bold">{{ 'cart.subtotal' | t }}</span>
+        <span id="gusto-cart-subtotal" class="mono text-lg font-bold tabular-nums" data-testid="cart-total"></span>
+      </div>
+      <a
+        id="gusto-cart-checkout"
+        href="{{ routes.root_url }}checkout"
+        class="block w-full rounded-full bg-[#1d1a22] py-3.5 text-center text-sm font-bold text-[#f8f2ea] transition-transform hover:scale-[1.01] active:scale-[0.99]"
+      >
+        {{ 'cart.checkout' | t }}
+      </a>
+      {%- if settings.shipping_notice_text != blank -%}
+        <p class="mt-2.5 text-center text-[11px] leading-relaxed text-black/55">
+          {{ settings.shipping_notice_text | escape }}
+        </p>
+      {%- endif -%}
+    </div>
+  </div>
+</div>

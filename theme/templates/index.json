@@ -1,0 +1,33 @@
+{
+  "sections": {
+    "hero": {
+      "type": "gusto-hero",
+      "settings": {
+        "initial_blend_index": "1",
+        "enable_intro": true,
+        "autoplay_default": true
+      }
+    },
+    "inside": {
+      "type": "gusto-inside",
+      "settings": {}
+    },
+    "shop": {
+      "type": "gusto-shop",
+      "settings": {}
+    },
+    "range": {
+      "type": "gusto-range",
+      "settings": {
+        "bundle_discount_active": false,
+        "bundle_target_price_cents": 5190
+      }
+    }
+  },
+  "order": [
+    "hero",
+    "inside",
+    "shop",
+    "range"
+  ]
+}

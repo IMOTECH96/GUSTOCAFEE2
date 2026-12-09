@@ -1,0 +1,36 @@
+<section class="gusto-subpage px-4 sm:px-8" data-section-id="{{ section.id }}">
+  <div class="mx-auto max-w-6xl">
+    <p class="mono text-xs uppercase tracking-[0.16em] text-black/55">{{ settings.store_brand | default: shop.name }}</p>
+    <h1 class="disp mt-1 text-3xl sm:text-5xl">Kategorien &amp; Sortiment</h1>
+
+    <div class="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {%- for collection in collections -%}
+        <a href="{{ collection.url }}" class="flex flex-col justify-between rounded-3xl border border-black/10 bg-white/80 p-5 transition-shadow hover:shadow-md">
+          <div class="flex h-48 items-center justify-center overflow-hidden rounded-2xl bg-[#f1ede7] p-4">
+            {%- if collection.featured_image != blank -%}
+              <img
+                src="{{ collection.featured_image | image_url: width: 600 }}"
+                alt="{{ collection.title | escape }}"
+                loading="lazy"
+                class="h-full w-full object-contain"
+              >
+            {%- else -%}
+              <span class="disp text-xl text-black/35">{{ collection.title }}</span>
+            {%- endif -%}
+          </div>
+          <div class="mt-4 flex items-center justify-between gap-2">
+            <h2 class="text-base font-bold">{{ collection.title }}</h2>
+            <span class="mono text-xs text-black/60">{{ collection.all_products_count }}</span>
+          </div>
+        </a>
+      {%- endfor -%}
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Kollektionsübersicht",
+  "settings": []
+}
+{% endschema %}

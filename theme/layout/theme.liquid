@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="{{ request.locale.iso_code }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="{{ settings.initial_accent_color | default: '#9fb0e3' }}">
+    <link rel="canonical" href="{{ canonical_url }}">
+
+    <title>
+      {{ page_title }}
+      {%- if current_tags %} &ndash; tagged "{{ current_tags | join: ', ' }}"{% endif -%}
+      {%- if current_page != 1 %} &ndash; Page {{ current_page }}{% endif -%}
+      {%- unless page_title contains shop.name %} &ndash; {{ shop.name }}{% endunless -%}
+    </title>
+
+    {%- if page_description -%}
+      <meta name="description" content="{{ page_description | escape }}">
+    {%- endif -%}
+
+    <meta property="og:site_name" content="{{ shop.name | escape }}">
+    <meta property="og:url" content="{{ canonical_url }}">
+    <meta property="og:title" content="{{ page_title | escape }}">
+    <meta property="og:type" content="website">
+    {%- if page_description -%}
+      <meta property="og:description" content="{{ page_description | escape }}">
+    {%- endif -%}
+
+    {{ content_for_header }}
+
+    {% render 'gusto-fonts' %}
+    {{ 'gusto-theme.css' | asset_url | stylesheet_tag }}
+
+    <style>
+      :root {
+        --ink: {{ settings.ink_color | default: '#1d1a22' }};
+        --cream: {{ settings.cream_color | default: '#f8f2ea' }};
+        --dark: {{ settings.dark_color | default: '#191a1e' }};
+        --flav: {{ settings.initial_accent_color | default: '#9fb0e3' }};
+      }
+    </style>
+
+    <script>
+      window.GUSTO_SHOPIFY = {
+        root: (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || {{ routes.root_url | json }},
+        moneyFormat: {{ shop.money_format | json }},
+        currency: {{ cart.currency.iso_code | json }},
+        locale: {{ request.locale.iso_code | json }},
+        designMode: {{ request.design_mode | json }},
+        showShippingBar: {{ settings.show_shipping_bar | default: false | json }},
+        freeShippingThresholdCents: {{ settings.free_shipping_threshold_cents | default: 10000 | json }}
+      };
+    </script>
+  </head>
+
+  <body class="template-{{ template.name }}{% if request.design_mode %} shopify-design-mode{% endif %}">
+    <a class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:rounded-full focus:bg-[#1d1a22] focus:px-4 focus:py-2 focus:text-xs focus:text-[#f8f2ea]" href="#MainContent">
+      {{ 'general.skip_to_content' | t }}
+    </a>
+
+    {% sections 'header-group' %}
+
+    <main id="MainContent" role="main" tabindex="-1">
+      {{ content_for_layout }}
+    </main>
+
+    {% sections 'footer-group' %}
+
+    {% render 'gusto-cart-drawer' %}
+    {% render 'gusto-store-modal' %}
+    {% render 'gusto-catalog-modal' %}
+
+    <script src="{{ 'gusto-theme.js' | asset_url }}" defer></script>
+    {%- if template.name == 'index' -%}
+      <script src="{{ 'gusto-experience.js' | asset_url }}" defer></script>
+    {%- endif -%}
+  </body>
+</html>

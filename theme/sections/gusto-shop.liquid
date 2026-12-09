@@ -1,0 +1,230 @@
+{%- liquid
+  assign fallback_images = 'gusto-pouch-rossa.jpg,gusto-pouch-blu.jpg,gusto-pouch-superiore.jpg,gusto-pouch-arabica.jpg,gusto-pouch-classica.jpg' | split: ','
+  assign total_products = collections.all.products_count | default: 0
+-%}
+
+<section id="shop" data-testid="shop-section" data-section-id="{{ section.id }}">
+  <h2 class="shop-head disp">
+    <span class="line-mask">
+      <span class="line-inner">{{ section.settings.headline_line_1 | default: 'GREIF ZU' | escape }}</span>
+    </span>
+    <span class="line-mask">
+      <span class="line-inner" style="transition-delay: 80ms;">{{ section.settings.headline_line_2 | default: 'EINER PACKUNG' | escape }}</span>
+    </span>
+  </h2>
+
+  <p class="shop-cap">
+    {{ section.settings.caption | default: 'Fünf Top-Röstungen direkt hier. Oder entdecke Pads, Kapseln & ESE-Maschinen im Gesamtsortiment.' | escape }}
+  </p>
+
+  <div data-shop-error class="gusto-inline-error mt-4 rounded-xl px-4 py-2.5 text-xs font-medium" role="alert" hidden></div>
+
+  <div class="cards">
+    {%- for i in (1..5) -%}
+      {%- liquid
+        assign idx0 = i | minus: 1
+        assign k_prod = 'blend_' | append: i | append: '_product'
+        assign k_var = 'blend_' | append: i | append: '_variant_id'
+        assign k_title = 'blend_' | append: i | append: '_title'
+        assign k_color = 'blend_' | append: i | append: '_color'
+        assign k_front = 'blend_' | append: i | append: '_front_image'
+
+        assign prod = settings[k_prod]
+        assign pref_var_id = settings[k_var] | strip
+        if pref_var_id == blank and prod != blank and prod.metafields.custom.gusto_1kg_variant_id != blank
+          assign pref_var_id = prod.metafields.custom.gusto_1kg_variant_id.value | append: '' | strip
+        endif
+
+        assign resolved_var = blank
+        assign var_ambiguous = false
+        if prod != blank
+          for v in prod.variants
+            assign vid_str = v.id | append: ''
+            if pref_var_id != blank and vid_str == pref_var_id
+              assign resolved_var = v
+              break
+            endif
+          endfor
+
+          if resolved_var == blank
+            if prod.variants.size == 1
+              assign resolved_var = prod.variants.first
+            else
+              for v in prod.variants
+                assign vt = v.title | downcase
+                if vt contains '1 kg' or vt contains '1kg' or vt contains '1000g' or vt contains '1000 g'
+                  assign resolved_var = v
+                  break
+                endif
+              endfor
+              if resolved_var == blank
+                assign var_ambiguous = true
+              endif
+            endif
+          endif
+        endif
+
+        assign disp_name = settings[k_title]
+        if disp_name == blank and prod != blank
+          assign disp_name = prod.title | upcase
+        endif
+        if disp_name == blank
+          assign disp_name = 'SORTE ' | append: i
+        endif
+
+        assign disp_color = settings[k_color] | default: '#9fb0e3'
+        if prod != blank and prod.metafields.custom.gusto_color != blank
+          assign disp_color = prod.metafields.custom.gusto_color.value
+        endif
+
+        assign front_url = fallback_images[idx0] | asset_url
+        if settings[k_front] != blank
+          assign front_url = settings[k_front] | image_url: width: 900
+        elsif prod != blank and prod.metafields.custom.gusto_3d_front_image != blank
+          assign front_url = prod.metafields.custom.gusto_3d_front_image.value | image_url: width: 900
+        elsif prod != blank and prod.featured_image != blank
+          assign front_url = prod.featured_image | image_url: width: 900
+        endif
+
+        assign words = disp_name | split: ' '
+        assign line1 = words[0] | default: disp_name
+        assign line2 = disp_name | remove_first: line1 | strip
+
+        assign can_quick_add = false
+        if prod != blank and resolved_var != blank and resolved_var.available and var_ambiguous == false
+          assign can_quick_add = true
+        endif
+      -%}
+
+      <div
+        data-shop-card="{{ idx0 }}"
+        data-testid="shop-card-{{ idx0 }}"
+        class="card{% if idx0 == 1 %} live{% endif %}"
+        style="background: {{ disp_color }}; transition-delay: {{ idx0 | times: 80 }}ms;"
+      >
+        <h3 class="card-title disp">
+          {%- if prod != blank -%}
+            <a href="{{ prod.url }}" class="text-inherit no-underline hover:underline">
+              <span class="block">{{ line1 | escape }}</span>
+              {%- if line2 != blank -%}<span class="block">{{ line2 | escape }}</span>{%- endif -%}
+            </a>
+          {%- else -%}
+            <span class="block">{{ line1 | escape }}</span>
+            {%- if line2 != blank -%}<span class="block">{{ line2 | escape }}</span>{%- endif -%}
+          {%- endif -%}
+        </h3>
+
+        {%- if prod == blank -%}
+          <span class="card-status-badge">{{ 'product.link_required' | t }}</span>
+        {%- elsif var_ambiguous -%}
+          <span class="card-status-badge">{{ 'product.choose_options' | t }}</span>
+        {%- elsif resolved_var != blank and resolved_var.available == false -%}
+          <span class="card-status-badge">{{ 'product.sold_out' | t }}</span>
+        {%- endif -%}
+
+        <img
+          src="{{ front_url }}"
+          alt="{{ disp_name | escape }}"
+          class="pk"
+          loading="lazy"
+        >
+
+        <span class="card-price tabular-nums">
+          {%- if prod != blank and resolved_var != blank -%}
+            {{ resolved_var.price | money }}
+          {%- elsif prod != blank -%}
+            ab {{ prod.price_min | money }}
+          {%- else -%}
+            &mdash;
+          {%- endif -%}
+        </span>
+
+        {%- if can_quick_add -%}
+          <button
+            type="button"
+            class="card-add"
+            data-shop-add
+            data-variant-id="{{ resolved_var.id }}"
+            aria-label="{{ disp_name | escape }} {{ 'product.add_to_cart' | t }}"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        {%- elsif prod != blank and var_ambiguous -%}
+          <a
+            href="{{ prod.url }}"
+            class="card-add no-underline"
+            aria-label="{{ disp_name | escape }} – {{ 'product.choose_options' | t }}"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </a>
+        {%- else -%}
+          <button
+            type="button"
+            class="card-add"
+            data-shop-add
+            disabled
+            aria-label="{{ disp_name | escape }} – {{ 'product.unavailable' | t }}"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        {%- endif -%}
+      </div>
+    {%- endfor -%}
+  </div>
+
+  <div class="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-black/10 pt-5">
+    <p class="mono text-xs uppercase tracking-[0.12em] text-black/65">
+      {{ section.settings.catalog_brands_text | default: 'Caffè Borbone · Caffè Toraldo · Didiesse & Aroma ESE' | escape }}
+    </p>
+    <button
+      type="button"
+      data-gusto-open-catalog
+      data-testid="open-catalog-btn"
+      class="inline-flex items-center gap-2 rounded-full border border-black/20 bg-white/80 px-5 py-2.5 text-xs font-semibold text-[#1d1a22] transition-colors hover:bg-white"
+    >
+      {%- if total_products > 0 -%}
+        Alle {{ total_products }} Produkte im Gesamtsortiment
+      {%- else -%}
+        Gesamtsortiment öffnen
+      {%- endif -%}
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+    </button>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Gusto Top-Sorten Grid",
+  "settings": [
+    {
+      "type": "text",
+      "id": "headline_line_1",
+      "label": "Überschrift Zeile 1",
+      "default": "GREIF ZU"
+    },
+    {
+      "type": "text",
+      "id": "headline_line_2",
+      "label": "Überschrift Zeile 2",
+      "default": "EINER PACKUNG"
+    },
+    {
+      "type": "textarea",
+      "id": "caption",
+      "label": "Untertitel rechts",
+      "default": "Fünf Top-Röstungen direkt hier. Oder entdecke Pads, Kapseln & ESE-Maschinen im Gesamtsortiment."
+    },
+    {
+      "type": "text",
+      "id": "catalog_brands_text",
+      "label": "Marken-Zeile unten links",
+      "default": "Caffè Borbone · Caffè Toraldo · Didiesse & Aroma ESE"
+    }
+  ],
+  "presets": [
+    {
+      "name": "Gusto Top-Sorten Grid"
+    }
+  ]
+}
+{% endschema %}

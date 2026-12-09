@@ -1,0 +1,6 @@
+{
+  "name": "Gusto Caffè — Italienische Kaffeekunst in 3D",
+  "description": "Fünf italienische Espresso- und Kaffeemischungen von Gusto Caffè — entdecke jede Röstung als interaktive 3D-Packung.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,110 @@
+{%- liquid
+  assign fallback_img = 'gusto-pouch-blu.jpg' | asset_url
+  if settings.blend_2_front_image != blank
+    assign fallback_img = settings.blend_2_front_image | image_url: width: 900
+  elsif settings.blend_2_product != blank and settings.blend_2_product.featured_image != blank
+    assign fallback_img = settings.blend_2_product.featured_image | image_url: width: 900
+  endif
+-%}
+
+<section
+  id="inside"
+  data-testid="inside-section"
+  data-step="0"
+  data-section-id="{{ section.id }}"
+>
+  <div class="pin">
+    <div class="in-dark" aria-hidden="true"></div>
+    <div class="scaled-frame">
+      <div class="in-num disp" aria-hidden="true">01</div>
+      <div id="inBar" aria-hidden="true">
+        <img src="{{ fallback_img }}" alt="" class="inside-webgl-fallback" data-inside-fallback-img>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="inFront" aria-hidden="false">
+  <div data-infront-content style="position: absolute; inset: 0;">
+    <div class="scaled-frame">
+      <h2 class="in-head disp">
+        <span class="block">ECHTE BOHNE,</span>
+        <span class="block">ZUERST</span>
+      </h2>
+
+      <div class="in-icons" role="group" aria-label="Röstung-Schritte">
+        <button
+          type="button"
+          class="in-icon-btn active"
+          data-inside-step="0"
+          aria-label="Schritt 1: Rohbohnen"
+          aria-pressed="true"
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="in-icon-btn"
+          data-inside-step="1"
+          aria-label="Schritt 2: Röstprofil"
+          aria-pressed="false"
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="in-icon-btn"
+          data-inside-step="2"
+          aria-label="Schritt 3: Frischeverschluss"
+          aria-pressed="false"
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="in-icon-btn"
+          data-inside-step="3"
+          aria-label="Schritt 4: Deine Sorte"
+          aria-pressed="false"
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="in-cap">
+        <span class="block">Sonnengereifte Arabica,</span>
+        <span class="block">kräftige Robusta. Rein &amp; pur.</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="storm-layer" aria-hidden="true"></div>
+</div>
+
+{% schema %}
+{
+  "name": "Gusto Röstung-Story (3D)",
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Steuert den scroll-gepinnten 4-Schritte-Flip und den Bohnen-Sturm zwischen Hero und Shop. Für den durchgehenden 3D-Übergang sollte diese Section direkt nach 'Gusto 3D Hero & Intro' und vor 'Gusto Top-Sorten Grid' stehen."
+    }
+  ],
+  "presets": [
+    {
+      "name": "Gusto Röstung-Story (3D)"
+    }
+  ]
+}
+{% endschema %}

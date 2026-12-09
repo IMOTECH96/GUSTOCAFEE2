@@ -1,0 +1,163 @@
+{%- liquid
+  assign current_variant = product.selected_or_first_available_variant
+  assign feat_img = current_variant.featured_image | default: product.featured_image
+-%}
+
+<section class="gusto-subpage px-4 sm:px-8" data-section-id="{{ section.id }}">
+  <div class="mx-auto max-w-6xl">
+    <nav class="mono mb-6 flex items-center gap-2 text-xs text-black/55" aria-label="Breadcrumb">
+      <a href="{{ routes.root_url }}" class="hover:text-black">Startseite</a>
+      <span aria-hidden="true">/</span>
+      <a href="{{ routes.all_products_collection_url }}" class="hover:text-black">Sortiment</a>
+      <span aria-hidden="true">/</span>
+      <span class="truncate text-[#1d1a22]">{{ product.title }}</span>
+    </nav>
+
+    <div class="grid gap-10 lg:grid-cols-2 lg:items-start">
+      <div class="space-y-4">
+        <div class="flex aspect-[4/4] items-center justify-center overflow-hidden rounded-3xl border border-black/10 bg-[#f1ede7] p-8">
+          {%- if feat_img != blank -%}
+            <img
+              data-product-main-image
+              src="{{ feat_img | image_url: width: 1200 }}"
+              alt="{{ feat_img.alt | default: product.title | escape }}"
+              width="1200"
+              height="1200"
+              class="h-full w-full object-contain"
+            >
+          {%- else -%}
+            <span class="mono text-sm text-black/45">{{ product.vendor | default: shop.name }}</span>
+          {%- endif -%}
+        </div>
+
+        {%- if product.images.size > 1 -%}
+          <div class="grid grid-cols-4 gap-3">
+            {%- for image in product.images limit: 4 -%}
+              <div class="aspect-square overflow-hidden rounded-2xl border border-black/10 bg-white/80 p-2">
+                <img
+                  src="{{ image | image_url: width: 320 }}"
+                  alt="{{ image.alt | default: product.title | escape }}"
+                  width="320"
+                  height="320"
+                  loading="lazy"
+                  class="h-full w-full object-contain"
+                >
+              </div>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+      </div>
+
+      <div class="rounded-3xl border border-black/10 bg-white/75 p-6 sm:p-8">
+        {%- if product.vendor != blank -%}
+          <p class="mono text-xs uppercase tracking-[0.16em] text-black/60">{{ product.vendor }}</p>
+        {%- endif -%}
+
+        <h1 class="disp mt-2 text-3xl sm:text-4xl">{{ product.title }}</h1>
+
+        <div class="mt-4 flex flex-wrap items-baseline gap-3">
+          <span data-product-price class="mono text-2xl font-medium tabular-nums">
+            {{ current_variant.price | money }}
+          </span>
+          <span
+            data-product-compare-price
+            class="mono text-sm text-black/45 line-through tabular-nums"
+            {% unless current_variant.compare_at_price > current_variant.price %}hidden{% endunless %}
+          >
+            {{ current_variant.compare_at_price | money }}
+          </span>
+        </div>
+
+        {%- if product.metafields.custom.gusto_roast_subtitle != blank -%}
+          <p class="mono mt-3 inline-block rounded-full bg-[#f4d793]/75 px-3 py-1 text-xs font-medium text-[#1d1a22]">
+            {{ product.metafields.custom.gusto_roast_subtitle.value }}
+          </p>
+        {%- endif -%}
+
+        <form action="{{ routes.cart_add_url }}" method="post" data-gusto-product-form class="mt-6 space-y-5">
+          <script type="application/json" data-product-variants>
+            {{ product.variants | json }}
+          </script>
+
+          <input type="hidden" name="id" value="{{ current_variant.id }}">
+
+          {%- unless product.has_only_default_variant -%}
+            <div class="space-y-3">
+              {%- for option in product.options_with_values -%}
+                <div>
+                  <label class="mono mb-1.5 block text-xs uppercase tracking-wider text-black/65" for="Option-{{ section.id }}-{{ forloop.index0 }}">
+                    {{ option.name }}
+                  </label>
+                  <select
+                    id="Option-{{ section.id }}-{{ forloop.index0 }}"
+                    data-product-option-select
+                    class="w-full rounded-full border border-black/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1d1a22] focus:border-[#1d1a22] focus:outline-none"
+                  >
+                    {%- for value in option.values -%}
+                      <option value="{{ value | escape }}" {% if option.selected_value == value %}selected{% endif %}>
+                        {{ value }}
+                      </option>
+                    {%- endfor -%}
+                  </select>
+                </div>
+              {%- endfor -%}
+            </div>
+          {%- endunless -%}
+
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="sr-only" for="Quantity-{{ section.id }}">{{ 'product.quantity' | t }}</label>
+            <input
+              id="Quantity-{{ section.id }}"
+              type="number"
+              name="quantity"
+              min="1"
+              value="1"
+              class="mono h-12 w-24 rounded-full border border-black/15 bg-white px-4 text-center text-sm font-medium text-[#1d1a22]"
+            >
+            <button
+              type="submit"
+              data-add-label="{{ 'product.add_to_cart' | t | escape }}"
+              data-sold-out-label="{{ 'product.sold_out' | t | escape }}"
+              {% unless current_variant.available %}disabled{% endunless %}
+              class="h-12 flex-1 rounded-full bg-[#1d1a22] px-6 text-sm font-bold text-[#f8f2ea] transition-transform hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {%- if current_variant.available -%}
+                {{ 'product.add_to_cart' | t }}
+              {%- else -%}
+                {{ 'product.sold_out' | t }}
+              {%- endif -%}
+            </button>
+          </div>
+
+          <div data-product-error class="gusto-inline-error rounded-xl px-4 py-2.5 text-xs font-medium" role="alert" hidden></div>
+        </form>
+
+        {%- if product.metafields.custom.gusto_ingredients != blank -%}
+          <div class="mt-6 border-t border-black/10 pt-5">
+            <h2 class="mono text-xs uppercase tracking-[0.14em] text-black/55">Aromanoten &amp; Mischung</h2>
+            <p class="mt-2 text-sm leading-relaxed text-black/80">{{ product.metafields.custom.gusto_ingredients.value }}</p>
+          </div>
+        {%- endif -%}
+
+        {%- if product.description != blank -%}
+          <div class="prose prose-sm mt-6 max-w-none border-t border-black/10 pt-5 text-sm leading-relaxed text-black/80">
+            {{ product.description }}
+          </div>
+        {%- endif -%}
+
+        {%- if settings.shipping_notice_text != blank -%}
+          <p class="mt-6 border-t border-black/10 pt-4 text-xs text-black/55">
+            {{ settings.shipping_notice_text | escape }}
+          </p>
+        {%- endif -%}
+      </div>
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Produktdetailseite",
+  "settings": []
+}
+{% endschema %}

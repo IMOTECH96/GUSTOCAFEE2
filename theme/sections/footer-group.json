@@ -1,0 +1,13 @@
+{
+  "name": "t:sections.footer.name",
+  "type": "footer",
+  "sections": {
+    "footer": {
+      "type": "gusto-footer",
+      "settings": {}
+    }
+  },
+  "order": [
+    "footer"
+  ]
+}

@@ -1,0 +1,220 @@
+{%- liquid
+  assign init_idx0 = section.settings.initial_blend_index | default: 1 | plus: 0
+  assign init_num = init_idx0 | plus: 1
+  assign k_title = 'blend_' | append: init_num | append: '_title'
+  assign k_front = 'blend_' | append: init_num | append: '_front_image'
+  assign k_prod = 'blend_' | append: init_num | append: '_product'
+  assign fallback_images = 'gusto-pouch-rossa.jpg,gusto-pouch-blu.jpg,gusto-pouch-superiore.jpg,gusto-pouch-arabica.jpg,gusto-pouch-classica.jpg' | split: ','
+  assign init_prod = settings[k_prod]
+  assign init_name = settings[k_title]
+  if init_name == blank and init_prod != blank
+    assign init_name = init_prod.title | upcase
+  endif
+  if init_name == blank
+    assign init_name = 'BORBONE BLU'
+  endif
+  assign init_img = fallback_images[init_idx0] | asset_url
+  if settings[k_front] != blank
+    assign init_img = settings[k_front] | image_url: width: 900
+  elsif init_prod != blank and init_prod.metafields.custom.gusto_3d_front_image != blank
+    assign init_img = init_prod.metafields.custom.gusto_3d_front_image.value | image_url: width: 900
+  elsif init_prod != blank and init_prod.featured_image != blank
+    assign init_img = init_prod.featured_image | image_url: width: 900
+  endif
+  assign words = init_name | split: ' '
+  assign count_num = init_num | prepend: '0'
+-%}
+
+<div data-gusto-3d-root data-section-id="{{ section.id }}">
+  <canvas id="gl" data-testid="webgl-canvas"></canvas>
+
+  {%- if section.settings.enable_intro and request.design_mode == false -%}
+    <div id="intro" data-testid="intro-overlay" role="presentation">
+      <canvas
+        data-intro-canvas
+        class="pointer-events-none absolute inset-0 h-full w-full"
+        aria-hidden="true"
+      ></canvas>
+
+      {%- if section.settings.intro_video != blank and section.settings.intro_video.sources.size > 0 -%}
+        {%- assign vid_src = '' -%}
+        {%- for src in section.settings.intro_video.sources -%}
+          {%- if src.mime_type == 'video/mp4' -%}
+            {%- assign vid_src = src.url -%}
+            {%- break -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- if vid_src == blank -%}
+          {%- assign vid_src = section.settings.intro_video.sources.first.url -%}
+        {%- endif -%}
+        <video
+          data-intro-video
+          src="{{ vid_src }}"
+          muted
+          playsinline
+          preload="auto"
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          style="opacity: 0; transition: opacity 280ms ease-out;"
+        ></video>
+      {%- endif -%}
+
+      <button type="button" class="skip-pill" data-testid="intro-skip">
+        Überspringen
+      </button>
+
+      <div class="intro-stamp" hidden>
+        <svg viewBox="0 0 28 28" width="44" height="44" fill="none" aria-hidden="true">
+          <path
+            d="M14 23C8 20.5 5 15.2 5 9.8C5 6.8 7.5 4.8 10.6 5.2C12.2 5.4 13.4 6.5 14 7.7C14.6 6.5 15.8 5.4 17.4 5.2C20.5 4.8 23 6.8 23 9.8C23 15.2 20 20.5 14 23Z"
+            stroke="#1d1a22"
+            stroke-width="2.1"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M14.2 8.2C12.3 11.4 12.3 15.4 13.9 19.6"
+            stroke="#1d1a22"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span class="disp text-[36px] tracking-tight text-[#1d1a22]">
+          {{ settings.store_brand | default: shop.name }}
+        </span>
+      </div>
+    </div>
+  {%- endif -%}
+
+  <section
+    id="flavors"
+    data-testid="hero-section"
+    data-active-blend="{{ init_prod.handle | default: init_name | handleize }}"
+  >
+    <div class="reveal" aria-hidden="true"></div>
+    <div class="rings" aria-hidden="true"></div>
+    <div class="bits" aria-hidden="true"></div>
+
+    <div class="hero-webgl-fallback" aria-hidden="true">
+      <img src="{{ init_img }}" alt="{{ init_name | escape }}" data-hero-fallback-img>
+    </div>
+
+    <div
+      class="arc-hit"
+      aria-label="Kaffeesorten-Karussell – ziehen oder klicken"
+    ></div>
+
+    <button
+      id="play"
+      type="button"
+      aria-label="Nächste Sorte"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 12h14" />
+        <path d="m13 6 6 6-6 6" />
+      </svg>
+    </button>
+
+    <h1 id="title" class="disp" aria-live="polite" style="font-size: calc(96 * var(--u));">
+      {%- for word in words -%}
+        <span class="title-word">
+          {{- word -}}{%- unless forloop.last -%}&nbsp;{%- endunless -%}
+        </span>
+      {%- endfor -%}
+    </h1>
+
+    <div id="count" class="disp" aria-hidden="true">{{ count_num }}</div>
+
+    <button
+      id="auto"
+      type="button"
+      aria-pressed="{% if section.settings.autoplay_default %}true{% else %}false{% endif %}"
+    >
+      <span class="auto-ring">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+          <rect x="2" y="1.5" width="2" height="7" rx="1" />
+          <rect x="6" y="1.5" width="2" height="7" rx="1" />
+        </svg>
+      </span>
+      <span class="auto-label">Autoplay</span>
+    </button>
+  </section>
+
+  {%- render 'gusto-blends-data',
+    initial_blend_index: init_idx0,
+    intro_enabled: section.settings.enable_intro,
+    intro_video: section.settings.intro_video,
+    autoplay_default: section.settings.autoplay_default,
+    bundle_discount_active: false,
+    bundle_target_price_cents: 5190,
+    bundle_savings_cents: 680
+  -%}
+</div>
+
+{% schema %}
+{
+  "name": "Gusto 3D Hero & Intro",
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Diese Section startet das globale 3D-Canvas für Startseiten-Sections (Hero -> Röstung -> Shop). Die 5 Sorten und Bilder verwalten Sie in den Theme-Einstellungen unter '3D Sorten'."
+    },
+    {
+      "type": "select",
+      "id": "initial_blend_index",
+      "label": "Start-Sorte beim Laden",
+      "options": [
+        { "value": "0", "label": "01 (Borbone Rossa)" },
+        { "value": "1", "label": "02 (Borbone Blu)" },
+        { "value": "2", "label": "03 (Crema Superiore)" },
+        { "value": "3", "label": "04 (Cento Arabica)" },
+        { "value": "4", "label": "05 (Crema Classica)" }
+      ],
+      "default": "1"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_intro",
+      "label": "Intro-Sequenz vor dem Start aktivieren",
+      "default": true
+    },
+    {
+      "type": "video",
+      "id": "intro_video",
+      "label": "Intro-Video (optional, Shopify-gehostet)"
+    },
+    {
+      "type": "checkbox",
+      "id": "autoplay_default",
+      "label": "Karussell-Autoplay standardmäßig aktivieren",
+      "default": true
+    }
+  ],
+  "blocks": [
+    {
+      "type": "blend_focus",
+      "name": "Sorten-Fokus (Theme Editor)",
+      "limit": 5,
+      "settings": [
+        {
+          "type": "select",
+          "id": "blend_index",
+          "label": "Sorte im Karussell fokussieren",
+          "options": [
+            { "value": "0", "label": "Sorte 01" },
+            { "value": "1", "label": "Sorte 02" },
+            { "value": "2", "label": "Sorte 03" },
+            { "value": "3", "label": "Sorte 04" },
+            { "value": "4", "label": "Sorte 05" }
+          ],
+          "default": "1"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Gusto 3D Hero & Intro"
+    }
+  ]
+}
+{% endschema %}

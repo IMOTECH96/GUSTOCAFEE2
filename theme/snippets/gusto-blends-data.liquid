@@ -1,0 +1,159 @@
+{%- liquid
+  assign fallback_images = 'gusto-pouch-rossa.jpg,gusto-pouch-blu.jpg,gusto-pouch-superiore.jpg,gusto-pouch-arabica.jpg,gusto-pouch-classica.jpg' | split: ','
+  assign sheet_url = 'gusto-beans-sheet.jpg' | asset_url
+  if settings.ingredients_sheet_image != blank
+    assign sheet_url = settings.ingredients_sheet_image | image_url: width: 1200
+  endif
+
+  assign intro_vid_url = ''
+  if intro_video != blank and intro_video.sources.size > 0
+    for src in intro_video.sources
+      if src.mime_type == 'video/mp4'
+        assign intro_vid_url = src.url
+        break
+      endif
+    endfor
+    if intro_vid_url == blank
+      assign intro_vid_url = intro_video.sources.first.url
+    endif
+  endif
+-%}
+
+<script type="application/json" id="gusto-experience-data">
+{
+  "initialBlendIndex": {{ initial_blend_index | default: 1 | json }},
+  "ingredientsSheetUrl": {{ sheet_url | json }},
+  "introEnabled": {{ intro_enabled | default: true | json }},
+  "introVideoUrl": {{ intro_vid_url | json }},
+  "autoplayDefault": {{ autoplay_default | default: true | json }},
+  "bundleDiscountActive": {{ bundle_discount_active | default: false | json }},
+  "bundleTargetPriceCents": {{ bundle_target_price_cents | default: 5190 | json }},
+  "bundleSavingsCents": {{ bundle_savings_cents | default: 680 | json }},
+  "designMode": {{ request.design_mode | json }},
+  "blends": [
+    {%- for i in (1..5) -%}
+      {%- liquid
+        assign idx0 = i | minus: 1
+        assign k_prod = 'blend_' | append: i | append: '_product'
+        assign k_var = 'blend_' | append: i | append: '_variant_id'
+        assign k_title = 'blend_' | append: i | append: '_title'
+        assign k_color = 'blend_' | append: i | append: '_color'
+        assign k_front = 'blend_' | append: i | append: '_front_image'
+        assign k_back = 'blend_' | append: i | append: '_back_image'
+        assign k_cutout = 'blend_' | append: i | append: '_cutout_bg'
+        assign k_sub = 'blend_' | append: i | append: '_roast_subtitle'
+        assign k_ing = 'blend_' | append: i | append: '_ingredients'
+        assign k_ana = 'blend_' | append: i | append: '_analysis'
+        assign k_bar = 'blend_' | append: i | append: '_barcode'
+
+        assign prod = settings[k_prod]
+        assign pref_var_id = settings[k_var] | strip
+        if pref_var_id == blank and prod != blank and prod.metafields.custom.gusto_1kg_variant_id != blank
+          assign pref_var_id = prod.metafields.custom.gusto_1kg_variant_id.value | append: '' | strip
+        endif
+
+        assign resolved_var = blank
+        assign var_ambiguous = false
+        if prod != blank
+          for v in prod.variants
+            assign vid_str = v.id | append: ''
+            if pref_var_id != blank and vid_str == pref_var_id
+              assign resolved_var = v
+              break
+            endif
+          endfor
+
+          if resolved_var == blank
+            if prod.variants.size == 1
+              assign resolved_var = prod.variants.first
+            else
+              for v in prod.variants
+                assign vt = v.title | downcase
+                if vt contains '1 kg' or vt contains '1kg' or vt contains '1000g' or vt contains '1000 g'
+                  assign resolved_var = v
+                  break
+                endif
+              endfor
+              if resolved_var == blank
+                assign var_ambiguous = true
+              endif
+            endif
+          endif
+        endif
+
+        assign disp_name = settings[k_title]
+        if disp_name == blank and prod != blank
+          assign disp_name = prod.title | upcase
+        endif
+        if disp_name == blank
+          assign disp_name = 'SORTE ' | append: i
+        endif
+
+        assign disp_color = settings[k_color] | default: '#9fb0e3'
+        if prod != blank and prod.metafields.custom.gusto_color != blank
+          assign disp_color = prod.metafields.custom.gusto_color.value
+        endif
+
+        assign front_url = fallback_images[idx0] | asset_url
+        if settings[k_front] != blank
+          assign front_url = settings[k_front] | image_url: width: 900
+        elsif prod != blank and prod.metafields.custom.gusto_3d_front_image != blank
+          assign front_url = prod.metafields.custom.gusto_3d_front_image.value | image_url: width: 900
+        elsif prod != blank and prod.featured_image != blank
+          assign front_url = prod.featured_image | image_url: width: 900
+        endif
+
+        assign back_url = ''
+        if settings[k_back] != blank
+          assign back_url = settings[k_back] | image_url: width: 900
+        elsif prod != blank and prod.metafields.custom.gusto_3d_back_image != blank
+          assign back_url = prod.metafields.custom.gusto_3d_back_image.value | image_url: width: 900
+        endif
+
+        assign ing_text = settings[k_ing]
+        if prod != blank and prod.metafields.custom.gusto_ingredients != blank
+          assign ing_text = prod.metafields.custom.gusto_ingredients.value
+        endif
+
+        assign ana_raw = settings[k_ana] | default: ''
+        assign ana_lines = ana_raw | newline_to_br | split: '<br />'
+      -%}
+      {
+        "id": {{ prod.handle | default: disp_name | handleize | json }},
+        "index": {{ idx0 | json }},
+        "bitIndex": {{ idx0 | json }},
+        "name": {{ disp_name | json }},
+        "color": {{ disp_color | json }},
+        "imageUrl": {{ front_url | json }},
+        "backImageUrl": {{ back_url | json }},
+        "cutoutBackground": {{ settings[k_cutout] | default: true | json }},
+        "ingredientsText": {{ ing_text | strip_html | json }},
+        "weightGrams": 1000,
+        "barcodeText": {{ settings[k_bar] | json }},
+        "productUrl": {{ prod.url | default: '' | json }},
+        "productLinked": {% if prod != blank %}true{% else %}false{% endif %},
+        "variantId": {% if resolved_var != blank %}{{ resolved_var.id | json }}{% else %}null{% endif %},
+        "variantAmbiguous": {{ var_ambiguous | json }},
+        "priceCents": {% if resolved_var != blank %}{{ resolved_var.price | json }}{% else %}0{% endif %},
+        "available": {% if resolved_var != blank and resolved_var.available %}true{% else %}false{% endif %},
+        "analysis": [
+          {%- assign first_row = true -%}
+          {%- for line in ana_lines -%}
+            {%- assign clean_line = line | strip -%}
+            {%- if clean_line != blank -%}
+              {%- assign parts = clean_line | split: '|' -%}
+              {%- unless first_row -%},{%- endunless -%}
+              {%- assign first_row = false -%}
+              {
+                "label": {{ parts[0] | strip | json }},
+                "value": {{ parts[1] | default: '' | strip | json }},
+                "bold": {% if parts[2] contains 'bold' %}true{% else %}false{% endif %}
+              }
+            {%- endif -%}
+          {%- endfor -%}
+        ]
+      }{%- unless forloop.last -%},{%- endunless -%}
+    {%- endfor -%}
+  ]
+}
+</script>

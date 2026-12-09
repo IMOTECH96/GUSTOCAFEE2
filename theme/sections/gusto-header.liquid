@@ -1,0 +1,171 @@
+{%- liquid
+  assign is_index = false
+  if template.name == 'index'
+    assign is_index = true
+  endif
+  assign brand_label = settings.store_brand | default: shop.name
+-%}
+
+<header>
+  <nav
+    class="site-nav{% unless is_index %} subpage-nav light entered{% endunless %}"
+    aria-label="Hauptnavigation"
+    data-section-id="{{ section.id }}"
+  >
+    <a
+      href="{% if is_index %}#flavors{% else %}{{ routes.root_url }}{% endif %}"
+      class="nav-brand no-underline"
+      {% if is_index %}data-nav-target="flavors"{% endif %}
+      aria-label="{{ brand_label | escape }} Startseite"
+    >
+      <span class="nav-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="62%" height="62%" fill="none">
+          <path
+            d="M14 23C8 20.5 5 15.2 5 9.8C5 6.8 7.5 4.8 10.6 5.2C12.2 5.4 13.4 6.5 14 7.7C14.6 6.5 15.8 5.4 17.4 5.2C20.5 4.8 23 6.8 23 9.8C23 15.2 20 20.5 14 23Z"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M14.2 8.2C12.3 11.4 12.3 15.4 13.9 19.6"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+        </svg>
+      </span>
+      <span class="nav-wordmark">{{ brand_label | upcase }}</span>
+    </a>
+
+    {%- if is_index -%}
+      <div class="nav-pill" role="tablist" aria-label="Bereiche">
+        <span class="nav-pill-thumb" style="left: 5px; width: 72px;" aria-hidden="true"></span>
+        <a
+          href="#flavors"
+          data-nav-target="flavors"
+          role="tab"
+          aria-selected="true"
+          class="nav-pill-btn active no-underline"
+        >
+          {{ 'nav.flavors' | t }}
+        </a>
+        <a
+          href="#inside"
+          data-nav-target="inside"
+          role="tab"
+          aria-selected="false"
+          class="nav-pill-btn no-underline"
+        >
+          {{ 'nav.inside' | t }}
+        </a>
+        <a
+          href="#shop"
+          data-nav-target="shop"
+          role="tab"
+          aria-selected="false"
+          class="nav-pill-btn no-underline"
+        >
+          {{ 'nav.shop' | t }}
+        </a>
+        <a
+          href="#range"
+          data-nav-target="range"
+          role="tab"
+          aria-selected="false"
+          class="nav-pill-btn no-underline"
+        >
+          {{ 'nav.range' | t }}
+        </a>
+      </div>
+    {%- else -%}
+      <div class="nav-pill" role="navigation" aria-label="Shop-Bereiche">
+        <span class="nav-pill-thumb" style="left: 5px; width: 72px;" aria-hidden="true"></span>
+        {%- if section.settings.subpage_menu != blank and linklists[section.settings.subpage_menu].links.size > 0 -%}
+          {%- for link in linklists[section.settings.subpage_menu].links limit: 4 -%}
+            <a
+              href="{{ link.url }}"
+              class="nav-pill-btn no-underline{% if link.active %} active{% endif %}"
+            >
+              {{ link.title }}
+            </a>
+          {%- endfor -%}
+        {%- else -%}
+          <a href="{{ routes.root_url }}#flavors" class="nav-pill-btn no-underline">{{ 'nav.flavors' | t }}</a>
+          <a href="{{ routes.root_url }}#shop" class="nav-pill-btn no-underline">{{ 'nav.shop' | t }}</a>
+          <a href="{{ routes.all_products_collection_url }}" class="nav-pill-btn no-underline{% if template.name == 'collection' %} active{% endif %}">Sortiment</a>
+          <a href="{{ routes.root_url }}#range" class="nav-pill-btn no-underline">{{ 'nav.range' | t }}</a>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div class="nav-actions">
+      {%- if section.settings.show_promo_chip and section.settings.promo_chip_label != blank -%}
+        <a
+          href="{% if is_index %}#range{% else %}{{ routes.root_url }}#range{% endif %}"
+          {% if is_index %}data-nav-target="range"{% endif %}
+          class="nav-chip nav-chip-promo no-underline"
+        >
+          {{ section.settings.promo_chip_label | escape }}
+        </a>
+      {%- endif -%}
+
+      <a
+        href="{{ routes.cart_url }}"
+        data-gusto-open-cart
+        class="nav-chip nav-basket no-underline"
+        aria-label="{{ 'nav.open_cart' | t }} ({{ cart.item_count }})"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>
+        </svg>
+        <span
+          class="cart-badge"
+          data-gusto-cart-count
+          data-testid="cart-badge"
+          {% if cart.item_count == 0 %}hidden{% endif %}
+        >
+          {{ cart.item_count }}
+        </span>
+      </a>
+
+      <button
+        type="button"
+        data-gusto-open-store
+        class="nav-cta"
+      >
+        {{ section.settings.store_cta_label | default: 'Vor-Ort-Service' }}
+      </button>
+    </div>
+  </nav>
+</header>
+
+{% schema %}
+{
+  "name": "Gusto Kopfzeile",
+  "settings": [
+    {
+      "type": "link_list",
+      "id": "subpage_menu",
+      "label": "Menü für Unterseiten (optional, max. 4 Links)"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_promo_chip",
+      "label": "Aktions-Hinweis-Chip anzeigen (nur aktivieren, wenn automatischer Rabatt eingerichtet ist)",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "promo_chip_label",
+      "label": "Text für Aktions-Chip",
+      "default": "3ER-PACK"
+    },
+    {
+      "type": "text",
+      "id": "store_cta_label",
+      "label": "Button rechts",
+      "default": "Vor-Ort-Service"
+    }
+  ]
+}
+{% endschema %}

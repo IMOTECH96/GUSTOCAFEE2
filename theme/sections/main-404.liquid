@@ -1,0 +1,22 @@
+<section class="gusto-subpage flex items-center px-4 sm:px-8" data-section-id="{{ section.id }}">
+  <div class="mx-auto max-w-xl text-center">
+    <p class="mono text-xs uppercase tracking-[0.18em] text-black/55">404</p>
+    <h1 class="disp mt-2 text-4xl sm:text-6xl">{{ 'not_found.title' | t }}</h1>
+    <p class="mt-3 text-sm text-black/70">{{ 'not_found.subtitle' | t }}</p>
+    <div class="mt-6 flex flex-wrap justify-center gap-3">
+      <a href="{{ routes.root_url }}" class="rounded-full bg-[#1d1a22] px-6 py-3 text-xs font-bold text-[#f8f2ea]">
+        {{ 'not_found.back_home' | t }}
+      </a>
+      <button type="button" data-gusto-open-catalog class="rounded-full border border-black/20 bg-white px-6 py-3 text-xs font-bold text-[#1d1a22]">
+        Gesamtsortiment
+      </button>
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "404 Fehlerseite",
+  "settings": []
+}
+{% endschema %}

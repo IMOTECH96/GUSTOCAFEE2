@@ -1,0 +1,57 @@
+{
+  "general": {
+    "skip_to_content": "Skip to content",
+    "close": "Close",
+    "loading": "Loading...",
+    "search_placeholder": "Search entire store..."
+  },
+  "nav": {
+    "flavors": "Blends",
+    "inside": "Roast",
+    "shop": "Shop",
+    "range": "3-Pack",
+    "store_cta": "Store & Service",
+    "open_cart": "Open cart"
+  },
+  "cart": {
+    "title": "Shopping Cart",
+    "empty_title": "Your cart is empty",
+    "empty_text": "Choose a blend in the shop, build your 3-pack, or browse the catalog.",
+    "subtotal": "Subtotal",
+    "discount": "Discount",
+    "checkout": "Checkout",
+    "remove": "Remove",
+    "continue_shopping": "Continue shopping"
+  },
+  "product": {
+    "add_to_cart": "Add to cart",
+    "sold_out": "Sold out",
+    "unavailable": "Unavailable",
+    "quantity": "Quantity",
+    "choose_options": "Choose options",
+    "link_required": "Link product in Theme Editor"
+  },
+  "collection": {
+    "empty": "No products found in this collection.",
+    "sort_by": "Sort by",
+    "products_count": "Products"
+  },
+  "search": {
+    "title": "Search",
+    "results_for": "Results for",
+    "no_results": "No results found."
+  },
+  "not_found": {
+    "title": "Page not found",
+    "subtitle": "The requested page does not exist or has moved.",
+    "back_home": "Back to home"
+  },
+  "sections": {
+    "header": {
+      "name": "Header"
+    },
+    "footer": {
+      "name": "Footer"
+    }
+  }
+}

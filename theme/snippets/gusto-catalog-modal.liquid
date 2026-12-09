@@ -1,0 +1,133 @@
+{%- liquid
+  assign col_list = ''
+-%}
+
+<script type="application/json" id="gusto-catalog-data">
+{
+  "collections": [
+    {%- assign emitted_any = false -%}
+    {%- for i in (1..5) -%}
+      {%- assign k_col = 'catalog_collection_' | append: i -%}
+      {%- assign k_lbl = 'catalog_label_' | append: i -%}
+      {%- assign col = settings[k_col] -%}
+      {%- if col != blank -%}
+        {%- if emitted_any -%},{%- endif -%}
+        {%- assign emitted_any = true -%}
+        {
+          "handle": {{ col.handle | json }},
+          "title": {{ settings[k_lbl] | default: col.title | json }},
+          "productsCount": {{ col.products_count | json }}
+        }
+      {%- endif -%}
+    {%- endfor -%}
+    {%- unless emitted_any -%}
+      {
+        "handle": "all",
+        "title": {{ settings.catalog_label_1 | default: 'Sortiment' | json }},
+        "productsCount": {{ collections.all.products_count | default: 0 | json }}
+      }
+    {%- endunless -%}
+  ]
+}
+</script>
+
+<div
+  id="gusto-catalog-modal"
+  class="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-3 sm:p-5"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Gusto Caffè Sortiment"
+  hidden
+>
+  <div
+    class="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-[#f8f2ea] text-[#1d1a22] shadow-2xl"
+    data-testid="catalog-modal"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-black/10 px-6 py-5">
+      <div>
+        <p class="mono text-xs uppercase tracking-[0.16em] text-black/60">
+          {{ settings.store_brand | default: shop.name }} · Shopify Sortiment
+        </p>
+        <h2 class="disp mt-1 text-2xl sm:text-3xl">Sortiment entdecken</h2>
+        <p class="mono mt-1 text-xs text-black/60" data-catalog-status></p>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button
+          type="button"
+          data-gusto-open-cart
+          class="rounded-full border border-black/15 bg-white/80 px-4 py-2 text-xs font-semibold transition-colors hover:bg-white"
+        >
+          {{ 'cart.title' | t }} (<span data-gusto-cart-count-text>{{ cart.item_count }}</span>)
+        </button>
+        <button
+          type="button"
+          data-gusto-close-catalog
+          class="flex h-10 w-10 items-center justify-center rounded-full border border-black/15 transition-colors hover:bg-black/5"
+          aria-label="{{ 'general.close' | t }}"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-3 border-b border-black/10 bg-white/45 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Produktkategorien">
+        {%- assign tab_emitted = false -%}
+        {%- for i in (1..5) -%}
+          {%- assign k_col = 'catalog_collection_' | append: i -%}
+          {%- assign k_lbl = 'catalog_label_' | append: i -%}
+          {%- assign col = settings[k_col] -%}
+          {%- if col != blank -%}
+            {%- assign tab_emitted = true -%}
+            <button
+              type="button"
+              role="tab"
+              data-catalog-tab="{{ col.handle }}"
+              aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"
+              class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors border border-black/10 bg-white/80 text-[#1d1a22] hover:bg-white"
+            >
+              {{ settings[k_lbl] | default: col.title }}
+            </button>
+          {%- endif -%}
+        {%- endfor -%}
+        {%- unless tab_emitted -%}
+          <button
+            type="button"
+            role="tab"
+            data-catalog-tab="all"
+            aria-selected="true"
+            class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors bg-[#1d1a22] text-[#f8f2ea]"
+          >
+            {{ settings.catalog_label_1 | default: 'Sortiment' }}
+          </button>
+        {%- endunless -%}
+      </div>
+
+      <label class="relative flex w-full items-center sm:w-64">
+        <input
+          type="search"
+          data-catalog-search
+          placeholder="{{ 'general.search_placeholder' | t }}"
+          aria-label="{{ 'general.search_placeholder' | t }}"
+          class="w-full rounded-full border border-black/15 bg-white py-2 pl-4 pr-4 text-xs text-[#1d1a22] placeholder:text-black/45 focus:border-[#1d1a22] focus:outline-none"
+        >
+      </label>
+    </div>
+
+    <div class="flex-1 overflow-y-auto px-6 py-5">
+      <div data-catalog-error class="gusto-inline-error mb-4 rounded-xl px-4 py-2.5 text-xs font-medium" role="alert" hidden></div>
+      <div data-catalog-grid class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
+      <div class="mt-6 flex justify-center">
+        <button
+          type="button"
+          data-catalog-load-more
+          hidden
+          class="rounded-full border border-black/20 bg-white px-6 py-2.5 text-xs font-semibold text-[#1d1a22] hover:bg-black/5"
+        >
+          Mehr Produkte laden
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

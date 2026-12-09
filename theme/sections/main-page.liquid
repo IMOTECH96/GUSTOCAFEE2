@@ -1,0 +1,16 @@
+<section class="gusto-subpage px-4 sm:px-8" data-section-id="{{ section.id }}">
+  <div class="mx-auto max-w-3xl rounded-3xl border border-black/10 bg-white/80 p-6 sm:p-10">
+    <p class="mono text-xs uppercase tracking-[0.16em] text-black/55">{{ settings.store_brand | default: shop.name }}</p>
+    <h1 class="disp mt-1 text-3xl sm:text-5xl">{{ page.title }}</h1>
+    <div class="rte mt-6 space-y-4 text-sm leading-relaxed text-black/80">
+      {{ page.content }}
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Inhaltsseite (Impressum / Rechtliches)",
+  "settings": []
+}
+{% endschema %}

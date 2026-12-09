@@ -1,0 +1,65 @@
+<footer class="gusto-footer-section border-t border-white/10" data-section-id="{{ section.id }}">
+  <div class="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 text-xs text-[#f8f2ea]/70">
+    <div class="flex flex-wrap items-center gap-3">
+      <span class="font-semibold text-[#f8f2ea]">{{ settings.store_brand | default: shop.name }}</span>
+      {%- if settings.store_street != blank -%}
+        <span aria-hidden="true">·</span>
+        <span>{{ settings.store_street }}{% if settings.store_city != blank %}, {{ settings.store_city }}{% endif %}</span>
+      {%- endif -%}
+      {%- if settings.store_landline != blank -%}
+        <span aria-hidden="true">·</span>
+        <a
+          href="tel:{{ settings.store_landline | replace: ' ', '' }}"
+          class="mono inline-flex items-center gap-1.5 text-[#f8f2ea]/85 hover:text-[#f8f2ea]"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          {{ settings.store_landline }}
+        </a>
+      {%- endif -%}
+      {%- if settings.store_email != blank -%}
+        <span aria-hidden="true">·</span>
+        <a href="mailto:{{ settings.store_email }}" class="mono text-[#f8f2ea]/85 hover:text-[#f8f2ea]">
+          {{ settings.store_email }}
+        </a>
+      {%- endif -%}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-4">
+      {%- if section.settings.legal_menu != blank -%}
+        {%- for link in linklists[section.settings.legal_menu].links -%}
+          <a href="{{ link.url }}" class="underline decoration-white/30 underline-offset-4 hover:text-[#f8f2ea]">
+            {{ link.title }}
+          </a>
+        {%- endfor -%}
+      {%- endif -%}
+      <button
+        type="button"
+        data-gusto-open-catalog
+        class="underline decoration-white/30 underline-offset-4 hover:text-[#f8f2ea]"
+      >
+        Gesamtsortiment
+      </button>
+      <button
+        type="button"
+        data-gusto-open-store
+        class="underline decoration-white/30 underline-offset-4 hover:text-[#f8f2ea]"
+      >
+        Store &amp; Impressum
+      </button>
+      <span class="mono">&copy; {{ 'now' | date: '%Y' }} {{ settings.store_brand | default: shop.name }}</span>
+    </div>
+  </div>
+</footer>
+
+{% schema %}
+{
+  "name": "Gusto Fußzeile",
+  "settings": [
+    {
+      "type": "link_list",
+      "id": "legal_menu",
+      "label": "Rechtliches Menü (Impressum, Datenschutz, AGB, Widerruf)"
+    }
+  ]
+}
+{% endschema %}

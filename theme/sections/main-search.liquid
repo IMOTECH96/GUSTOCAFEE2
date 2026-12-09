@@ -1,0 +1,54 @@
+<section class="gusto-subpage px-4 sm:px-8" data-section-id="{{ section.id }}">
+  <div class="mx-auto max-w-6xl">
+    <h1 class="disp text-3xl sm:text-5xl">{{ 'search.title' | t }}</h1>
+
+    <form action="{{ routes.search_url }}" method="get" class="mt-5 flex max-w-xl gap-2">
+      <input
+        type="search"
+        name="q"
+        value="{{ search.terms | escape }}"
+        placeholder="{{ 'general.search_placeholder' | t }}"
+        class="flex-1 rounded-full border border-black/15 bg-white px-5 py-2.5 text-sm text-[#1d1a22] focus:border-[#1d1a22] focus:outline-none"
+      >
+      <button type="submit" class="rounded-full bg-[#1d1a22] px-6 py-2.5 text-xs font-bold text-[#f8f2ea]">
+        Suchen
+      </button>
+    </form>
+
+    {%- if search.performed -%}
+      <p class="mono mt-6 text-xs uppercase tracking-wider text-black/60">
+        {{ search.results_count }} {{ 'search.results_for' | t }} &bdquo;{{ search.terms | escape }}&ldquo;
+      </p>
+
+      {%- paginate search.results by 24 -%}
+        {%- if search.results_count == 0 -%}
+          <div class="py-12 text-sm text-black/65">{{ 'search.no_results' | t }}</div>
+        {%- else -%}
+          <div class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {%- for item in search.results -%}
+              {%- if item.object_type == 'product' -%}
+                {%- render 'gusto-product-card', product: item -%}
+              {%- else -%}
+                <a href="{{ item.url }}" class="flex flex-col justify-between rounded-2xl border border-black/10 bg-white/80 p-5 hover:shadow-md">
+                  <div>
+                    <span class="mono text-[11px] uppercase tracking-wider text-black/55">{{ item.object_type }}</span>
+                    <h2 class="mt-1 text-base font-bold">{{ item.title }}</h2>
+                    <p class="mt-2 line-clamp-3 text-xs text-black/70">{{ item.content | strip_html | truncate: 120 }}</p>
+                  </div>
+                  <span class="mt-4 text-xs font-semibold underline underline-offset-4">Öffnen &rarr;</span>
+                </a>
+              {%- endif -%}
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+      {%- endpaginate -%}
+    {%- endif -%}
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Suchergebnisse",
+  "settings": []
+}
+{% endschema %}
