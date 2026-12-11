@@ -137,6 +137,7 @@ body.dragging {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: clamp(10px, 1.1vw, 20px);
   color: var(--ink);
   pointer-events: none;
   transform: translateY(-110%);
@@ -161,7 +162,8 @@ body.dragging {
   color: inherit;
   cursor: pointer;
   white-space: nowrap;
-  flex-shrink: 0;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .nav-mark {
@@ -175,6 +177,7 @@ body.dragging {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   transition: background 260ms ease, color 260ms ease;
 }
 
@@ -190,9 +193,11 @@ body.dragging {
 .nav-wordmark {
   font-family: "Inter", sans-serif;
   font-weight: 800;
-  font-size: calc(15.5 * var(--n));
+  font-size: clamp(12px, calc(15.5 * var(--n)), 15.5px);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-pill {
@@ -203,6 +208,8 @@ body.dragging {
   border-radius: 999px;
   border: 1.5px solid rgba(255, 255, 255, 0.9);
   background: rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+  max-width: 100%;
   transition: background 260ms ease, border-color 260ms ease;
 }
 
@@ -240,10 +247,10 @@ body:not(.sw-gl) .nav-pill {
   z-index: 1;
   background: transparent;
   border: 0;
-  padding: calc(8 * var(--n)) calc(18 * var(--n));
+  padding: clamp(6px, calc(8 * var(--n)), 8px) clamp(11px, calc(18 * var(--n)), 18px);
   border-radius: 999px;
   font-family: "Inter", sans-serif;
-  font-size: calc(14.5 * var(--n));
+  font-size: clamp(12px, calc(14.5 * var(--n)), 14.5px);
   font-weight: 500;
   color: inherit;
   cursor: pointer;
@@ -259,20 +266,20 @@ body:not(.sw-gl) .nav-pill {
 .nav-actions {
   display: inline-flex;
   align-items: center;
-  gap: calc(10 * var(--n));
+  gap: clamp(8px, calc(10 * var(--n)), 10px);
   flex-shrink: 0;
 }
 
 .nav-chip {
   height: calc(37 * var(--n));
   min-height: 34px;
-  padding: 0 calc(14 * var(--n));
+  padding: 0 clamp(10px, calc(14 * var(--n)), 14px);
   border-radius: 999px;
   border: 1.5px solid currentColor;
   background: transparent;
   color: inherit;
   font-family: "Inter", sans-serif;
-  font-size: calc(13.5 * var(--n));
+  font-size: clamp(11.5px, calc(13.5 * var(--n)), 13.5px);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -349,13 +356,13 @@ body:not(.sw-gl) .nav-pill {
 .nav-cta {
   height: calc(37 * var(--n));
   min-height: 34px;
-  padding: 0 calc(18 * var(--n));
+  padding: 0 clamp(12px, calc(18 * var(--n)), 18px);
   border-radius: 999px;
   border: 0;
   background: var(--ink);
   color: var(--cream);
   font-family: "Inter", sans-serif;
-  font-size: calc(14.5 * var(--n));
+  font-size: clamp(11.5px, calc(14.5 * var(--n)), 14.5px);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1145,7 +1152,8 @@ body:not(.sw-gl) .nav-pill {
 @media (max-width: 819px) {
   .site-nav {
     height: 64px;
-    padding: 0 16px;
+    padding: 0 14px;
+    gap: 10px;
     transform: none;
     opacity: 0;
     transition: color 260ms ease, opacity 500ms ease;
@@ -1156,13 +1164,22 @@ body:not(.sw-gl) .nav-pill {
     opacity: 1;
   }
 
+  .nav-brand {
+    gap: 8px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
   .nav-mark {
     width: 32px;
     height: 32px;
+    min-width: 32px;
+    min-height: 32px;
   }
 
   .nav-wordmark {
-    font-size: 13.5px;
+    font-size: 13px;
+    letter-spacing: 0.05em;
   }
 
   .nav-pill {
@@ -1170,14 +1187,21 @@ body:not(.sw-gl) .nav-pill {
     left: 50%;
     transform: translateX(-50%);
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    background: rgba(255, 255, 255, 0.75);
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    background: rgba(255, 255, 255, 0.86);
     border-color: rgba(29, 26, 34, 0.14);
     padding: 4px;
     z-index: 55;
   }
 
+  .nav-pill::-webkit-scrollbar {
+    display: none;
+  }
+
   .site-nav.dark .nav-pill {
-    background: rgba(25, 26, 30, 0.85);
+    background: rgba(25, 26, 30, 0.88);
     border-color: rgba(248, 242, 234, 0.24);
   }
 
@@ -1188,8 +1212,28 @@ body:not(.sw-gl) .nav-pill {
 
   .nav-pill-btn {
     height: 34px;
-    padding: 0 14px;
+    padding: 0 12px;
     font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .nav-actions {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .nav-chip {
+    height: 34px;
+    min-height: 34px;
+  }
+
+  .nav-basket {
+    width: 38px;
+    min-width: 38px;
+    margin-right: 2px;
   }
 
   .nav-chip-promo {
@@ -1198,8 +1242,10 @@ body:not(.sw-gl) .nav-pill {
 
   .nav-cta {
     height: 34px;
-    padding: 0 14px;
-    font-size: 13px;
+    min-height: 34px;
+    padding: 0 13px;
+    font-size: 12.5px;
+    flex-shrink: 0;
   }
 
   .rings {
@@ -1441,14 +1487,51 @@ body:not(.sw-gl) .nav-pill {
   }
 }
 
+@media (max-width: 390px) {
+  .site-nav {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .nav-brand {
+    gap: 6px;
+  }
+
+  .nav-mark {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+  }
+
+  .nav-wordmark {
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+
+  .nav-actions {
+    gap: 7px;
+  }
+
+  .nav-cta {
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
+  .nav-pill-btn {
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+}
+
 @media (max-width: 359px) {
   .nav-wordmark {
     display: none;
   }
 
   .nav-pill-btn {
-    padding: 0 11px;
-    font-size: 13px;
+    padding: 0 9px;
+    font-size: 12px;
   }
 
   .thumb-label {

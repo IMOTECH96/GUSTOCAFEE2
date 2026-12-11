@@ -78,8 +78,20 @@
         </a>
       </div>
     {%- else -%}
+      {%- liquid
+        assign has_active_subpage = false
+        if section.settings.subpage_menu != blank and section.settings.subpage_menu.links.size > 0
+          for link in section.settings.subpage_menu.links limit: 4
+            if link.active
+              assign has_active_subpage = true
+            endif
+          endfor
+        elsif template.name == 'collection'
+          assign has_active_subpage = true
+        endif
+      -%}
       <div class="nav-pill" role="navigation" aria-label="Shop-Bereiche">
-        <span class="nav-pill-thumb" style="left: 5px; width: 72px;" aria-hidden="true"></span>
+        <span class="nav-pill-thumb" style="left: 5px; width: 72px;" aria-hidden="true"{% unless has_active_subpage %} hidden{% endunless %}></span>
         {%- if section.settings.subpage_menu != blank and section.settings.subpage_menu.links.size > 0 -%}
           {%- for link in section.settings.subpage_menu.links limit: 4 -%}
             <a

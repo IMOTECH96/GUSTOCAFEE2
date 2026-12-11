@@ -3,7 +3,7 @@
   assign feat_img = current_variant.featured_image | default: product.featured_image
 -%}
 
-<section class="gusto-subpage px-4 sm:px-8" data-section-id="{{ section.id }}">
+<section class="gusto-subpage px-4 sm:px-8" data-gusto-product-section data-section-id="{{ section.id }}">
   <div class="mx-auto max-w-6xl">
     <nav class="mono mb-6 flex items-center gap-2 text-xs text-black/55" aria-label="Breadcrumb">
       <a href="{{ routes.root_url }}" class="hover:text-black">Startseite</a>
@@ -19,6 +19,9 @@
           {%- if feat_img != blank -%}
             <img
               data-product-main-image
+              {% if product.featured_image != blank %}
+                data-default-image-src="{{ product.featured_image | image_url: width: 1200 }}"
+              {% endif %}
               src="{{ feat_img | image_url: width: 1200 }}"
               alt="{{ feat_img.alt | default: product.title | escape }}"
               width="1200"

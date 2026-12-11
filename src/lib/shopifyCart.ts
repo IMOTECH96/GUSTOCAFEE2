@@ -110,7 +110,8 @@ export function formatShopifyMoney(
   config: ShopifyMoneyConfig = {}
 ): string {
   const value = Number.isFinite(cents) ? cents : 0;
-  const moneyFormat = config.moneyFormat;
+  const rawFormat = config.moneyFormat || '';
+  const moneyFormat = rawFormat.replace(/<[^>]*>/g, '').trim();
 
   if (moneyFormat && /\{\{\s*amount/.test(moneyFormat)) {
     const placeholderRegex = /\{\{\s*(\w+)\s*\}\}/;

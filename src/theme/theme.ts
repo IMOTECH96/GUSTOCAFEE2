@@ -8,10 +8,10 @@ import {
   ShopifyMoneyConfig,
   buildStoreSearchPageUrl,
   fetchPredictiveSearchProducts,
-  findMatchingVariant,
   formatShopifyMoney,
   shopifyRoute,
 } from '../lib/shopifyCart';
+import { bindProductFormsInRoot } from '../lib/productForm';
 
 interface RuntimeConfig {
   root?: string;
@@ -136,6 +136,9 @@ class GustoStorefrontController {
     this.bindGlobalEvents();
     this.bindProductForms();
     this.updateNavThumb();
+    if (document.fonts && typeof document.fonts.ready?.then === 'function') {
+      document.fonts.ready.then(() => this.updateNavThumb()).catch(() => {});
+    }
     this.refreshCart().catch((err) => {
       console.warn('Initial cart sync warning:', err);
     });
@@ -866,136 +869,14 @@ class GustoStorefrontController {
   }
 
   private bindProductForms() {
-    document
-      .querySelectorAll<HTMLFormElement>('[data-gusto-product-form]')
-      .forEach((form) => {
-        if (form.dataset.gustoBound === '1') return;
-        form.dataset.gustoBound = '1';
-
-        const variantsJsonEl = form.querySelector<HTMLScriptElement>(
-          'script[data-product-variants]'
-        );
-        if (!variantsJsonEl) return;
-
-        let variants: Array<{
-          id: number;
-          title: string;
-          price: number;
-          compare_at_price: number | null;
-          available: boolean;
-          featured_image?: { src?: string } | null;
-          options: string[];
-        }> = [];
-        try {
-          variants = JSON.parse(variantsJsonEl.textContent || '[]');
-        } catch {
-          return;
-        }
-
-        const variantInput = form.querySelector<HTMLInputElement>('input[name="id"]');
-        const qtyInput = form.querySelector<HTMLInputElement>('input[name="quantity"]');
-        const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-        const priceEl = form.querySelector<HTMLElement>('[data-product-price]');
-        const compareEl = form.querySelector<HTMLElement>('[data-product-compare-price]');
-        const errorEl = form.querySelector<HTMLElement>('[data-product-error]');
-        const mainImg = document.querySelector<HTMLImageElement>('[data-product-main-image]');
-
-        const syncVariant = () => {
-          const selects = Array.from(
-            form.querySelectorAll<HTMLSelectElement>('[data-product-option-select]')
-          );
-          const chosenOptions = selects.map((s) => s.value);
-          const match = findMatchingVariant(variants, chosenOptions);
-
-          if (!match) {
-            if (variantInput) variantInput.value = '';
-            if (priceEl) priceEl.textContent = '—';
-            if (compareEl) compareEl.hidden = true;
-            if (submitBtn) {
-              submitBtn.disabled = true;
-              submitBtn.textContent =
-                submitBtn.dataset.unavailableLabel || 'Nicht verfügbar';
-            }
-            if (errorEl) {
-              errorEl.textContent =
-                'Diese Kombination ist leider nicht verfügbar. Bitte wähle eine andere Variante.';
-              errorEl.hidden = false;
-            }
-            return;
-          }
-
-          if (errorEl) {
-            errorEl.textContent = '';
-            errorEl.hidden = true;
-          }
-          if (variantInput) variantInput.value = String(match.id);
-          if (priceEl) priceEl.textContent = this.formatMoney(match.price);
-          if (compareEl) {
-            if (match.compare_at_price && match.compare_at_price > match.price) {
-              compareEl.textContent = this.formatMoney(match.compare_at_price);
-              compareEl.hidden = false;
-            } else {
-              compareEl.hidden = true;
-            }
-          }
-          if (submitBtn) {
-            submitBtn.disabled = !match.available;
-            submitBtn.textContent = match.available
-              ? submitBtn.dataset.addLabel || 'In den Warenkorb'
-              : submitBtn.dataset.soldOutLabel || 'Ausverkauft';
-          }
-          if (mainImg && match.featured_image?.src) {
-            mainImg.src = match.featured_image.src;
-          }
-        };
-
-        form.addEventListener('change', (e) => {
-          if ((e.target as HTMLElement).matches('[data-product-option-select]')) {
-            syncVariant();
-          }
-        });
-
-        form.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          if (!variantInput || !submitBtn || submitBtn.disabled) return;
-          const variantId = Number(variantInput.value);
-          if (!Number.isInteger(variantId) || variantId <= 0) {
-            if (errorEl) {
-              errorEl.textContent =
-                'Bitte wähle zuerst eine verfügbare Produktvariante.';
-              errorEl.hidden = false;
-            }
-            return;
-          }
-
-          const qty = Math.max(1, Number(qtyInput?.value || 1));
-          if (errorEl) errorEl.hidden = true;
-
-          const prevText = submitBtn.textContent;
-          submitBtn.disabled = true;
-          submitBtn.textContent = 'Wird hinzugefügt...';
-          try {
-            await this.addToCart([{ id: variantId, quantity: qty }]);
-            this.bumpBasket();
-            this.openCart();
-          } catch (err) {
-            if (errorEl) {
-              errorEl.textContent =
-                err instanceof ShopifyCartError
-                  ? err.message
-                  : 'Artikel konnte nicht hinzugefügt werden.';
-              errorEl.hidden = false;
-            }
-          } finally {
-            syncVariant();
-            if (!submitBtn.disabled && submitBtn.textContent === 'Wird hinzugefügt...') {
-              submitBtn.textContent = prevText;
-            }
-          }
-        });
-
-        syncVariant();
-      });
+    bindProductFormsInRoot(document, {
+      moneyConfig: this.moneyConfig,
+      addToCart: (items) => this.addToCart(items),
+      onAddedToCart: () => {
+        this.bumpBasket();
+        this.openCart();
+      },
+    });
   }
 
   private updateNavThumb() {
@@ -1003,9 +884,14 @@ class GustoStorefrontController {
     if (!nav) return;
     const activeBtn = nav.querySelector<HTMLElement>('.nav-pill-btn.active');
     const thumb = nav.querySelector<HTMLElement>('.nav-pill-thumb');
-    if (activeBtn && thumb) {
-      thumb.style.left = `${activeBtn.offsetLeft}px`;
-      thumb.style.width = `${activeBtn.offsetWidth}px`;
+    if (thumb) {
+      if (activeBtn) {
+        thumb.hidden = false;
+        thumb.style.left = `${activeBtn.offsetLeft}px`;
+        thumb.style.width = `${activeBtn.offsetWidth}px`;
+      } else {
+        thumb.hidden = true;
+      }
     }
   }
 

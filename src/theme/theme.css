@@ -125,8 +125,29 @@ body.gusto-no-webgl .inside-webgl-fallback {
 /* Ensure header nav is always visible immediately in Theme Editor or subpages */
 .site-nav.subpage-nav,
 body.shopify-design-mode .site-nav {
-  transform: translateY(0);
   opacity: 1;
+}
+
+@media (min-width: 820px) {
+  .site-nav.subpage-nav,
+  body.shopify-design-mode .site-nav {
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 819px) {
+  .site-nav,
+  .site-nav.entered,
+  .site-nav.subpage-nav,
+  body.shopify-design-mode .site-nav {
+    transform: none;
+  }
+
+  .site-nav.subpage-nav {
+    background: rgba(248, 242, 234, 0.92);
+    border-bottom: 1px solid rgba(29, 26, 34, 0.06);
+    backdrop-filter: blur(10px);
+  }
 }
 
 /* Keep Shopify section footer crisp */
