@@ -139,25 +139,25 @@
         aria-label="Kaffeesorten-Karussell – ziehen oder klicken"
       ></div>
 
-      <button
-        id="play"
-        type="button"
-        aria-label="Nächste Sorte"
-        {% if showcase_count <= 1 %}hidden{% endif %}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M5 12h14" />
-          <path d="m13 6 6 6-6 6" />
-        </svg>
-      </button>
+      <div class="hero-cta-stack">
+        <button
+          id="play"
+          type="button"
+          aria-label="Nächste Sorte"
+          {% if showcase_count <= 1 %}hidden{% endif %}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" />
+            <path d="m13 6 6 6-6 6" />
+          </svg>
+        </button>
 
-      <h1 id="title" class="disp" aria-live="polite" style="font-size: calc(96 * var(--u));">
-        {%- for word in words -%}
-          <span class="title-word">
-            {{- word -}}{%- unless forloop.last -%}&nbsp;{%- endunless -%}
-          </span>
-        {%- endfor -%}
-      </h1>
+        <h1 id="title" class="disp" aria-live="polite" style="font-size: calc(96 * var(--u));">
+          {%- for word in words -%}
+            <span class="title-word">{{ word | escape }}</span>{% unless forloop.last %} {% endunless %}
+          {%- endfor -%}
+        </h1>
+      </div>
 
       <div id="count" class="disp" aria-hidden="true">{{ count_num }}</div>
 

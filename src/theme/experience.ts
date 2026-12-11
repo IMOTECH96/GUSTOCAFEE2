@@ -23,7 +23,7 @@ import {
   mixHex,
   sineEaseInOut,
 } from '../lib/math';
-import { computeTitleFontSize } from '../lib/packGeometry';
+import { computeMobileHeroTitleLayout, computeTitleFontSize } from '../lib/packGeometry';
 import {
   BundleSlotSelection,
   ShopifyCartError,
@@ -147,6 +147,7 @@ class GustoExperienceController {
   private titleEl: HTMLElement | null = null;
   private countEl: HTMLElement | null = null;
   private playBtn: HTMLElement | null = null;
+  private heroStackEl: HTMLElement | null = null;
   private autoBtn: HTMLElement | null = null;
   private heroFallbackImg: HTMLImageElement | null = null;
   private bitsContainer: HTMLElement | null = null;
@@ -265,6 +266,7 @@ class GustoExperienceController {
     this.titleEl = document.getElementById('title');
     this.countEl = document.getElementById('count');
     this.playBtn = document.getElementById('play');
+    this.heroStackEl = this.heroEl?.querySelector('.hero-cta-stack') as HTMLElement | null;
     this.autoBtn = document.getElementById('auto');
     this.heroFallbackImg = this.heroEl?.querySelector(
       '[data-hero-fallback-img]'
@@ -802,6 +804,7 @@ class GustoExperienceController {
     this.countEl?.classList.add('entered');
     this.autoBtn?.classList.add('entered');
     this.startHeroBitsDrift();
+    this.updateTitleSize();
 
     if (immediate || this.reducedMotion || this.payload.blends.length === 0) {
       this.anim.pos = this.activeIndex;
@@ -829,6 +832,7 @@ class GustoExperienceController {
 
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const heroHeight = this.heroEl?.offsetHeight || vh;
     const mobile = vw < 820;
     const c = document.createElement('canvas');
     const ctx = c.getContext('2d');
@@ -836,13 +840,54 @@ class GustoExperienceController {
     ctx.font = '400 100px "Archivo Black", sans-serif';
 
     if (mobile) {
-      const base = Math.min(64, Math.max(40, vw * 0.125));
-      const longest = blend.name
-        .split(' ')
-        .reduce((m, w) => Math.max(m, ctx.measureText(w).width), 0);
-      const px = computeTitleFontSize(base, vw - 36, longest);
-      this.titleEl.style.fontSize = `${px.toFixed(1)}px`;
+      let measuredNavReserve: number | undefined;
+      const navPill = document.querySelector<HTMLElement>('.nav-pill');
+      if (navPill) {
+        const pillRect = navPill.getBoundingClientRect();
+        if (pillRect.height > 0 && pillRect.top > heroHeight * 0.5) {
+          measuredNavReserve = Math.max(68, Math.ceil(heroHeight - pillRect.top + 14));
+        }
+      }
+
+      const hasNextButton = Boolean(this.playBtn && !this.playBtn.hidden);
+      const layout = computeMobileHeroTitleLayout({
+        name: blend.name,
+        viewportWidth: vw,
+        viewportHeight: heroHeight,
+        hasNextButton,
+        navBottomReservePx: measuredNavReserve,
+        measureWidthAt100Px: (text) => ctx.measureText(text).width,
+      });
+
+      if (this.heroStackEl) {
+        this.heroStackEl.style.setProperty('--hero-play-size', `${layout.playSizePx}px`);
+        this.heroStackEl.style.setProperty('--hero-stack-gap', `${layout.stackGapPx}px`);
+        this.heroStackEl.style.bottom =
+          measuredNavReserve !== undefined
+            ? `${layout.bottomReservePx}px`
+            : `calc(${layout.bottomReservePx}px + env(safe-area-inset-bottom, 0px))`;
+      }
+
+      this.titleEl.style.lineHeight = String(layout.lineHeight);
+      this.titleEl.style.fontSize = `${layout.fontSizePx.toFixed(1)}px`;
+
+      // DOM safeguard: verify real wrapped box fits within reserved vertical band & horizontal width
+      let currentPx = layout.fontSizePx;
+      for (let i = 0; i < 16; i++) {
+        const rect = this.titleEl.getBoundingClientRect();
+        const fitsHeight = rect.height <= layout.availableTitleHeightPx + 1;
+        const fitsWidth = this.titleEl.scrollWidth <= this.titleEl.clientWidth + 1;
+        if ((fitsHeight && fitsWidth) || currentPx <= 15) break;
+        currentPx = Math.max(15, currentPx - 1);
+        this.titleEl.style.fontSize = `${currentPx.toFixed(1)}px`;
+      }
     } else {
+      if (this.heroStackEl) {
+        this.heroStackEl.style.removeProperty('--hero-play-size');
+        this.heroStackEl.style.removeProperty('--hero-stack-gap');
+        this.heroStackEl.style.bottom = '';
+      }
+      this.titleEl.style.lineHeight = '';
       const u = Math.min(vw / 1440, vh / 900);
       const measured = ctx.measureText(blend.name).width;
       const px = computeTitleFontSize(96 * u, 760 * u, measured);
@@ -852,17 +897,22 @@ class GustoExperienceController {
 
   private renderTitleSpans(name: string) {
     if (!this.titleEl) return;
-    const words = name.split(' ');
+    const esc = (s: string) =>
+      s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    const words = name.trim().split(/\s+/).filter(Boolean);
     this.titleEl.innerHTML = words
-      .map((word, wIdx) => {
+      .map((word) => {
         const chars = Array.from(word)
-          .map((ch) => `<span class="title-char">${ch}</span>`)
+          .map((ch) => `<span class="title-char">${esc(ch)}</span>`)
           .join('');
-        return `<span class="title-word">${chars}${
-          wIdx < words.length - 1 ? '&nbsp;' : ''
-        }</span>`;
+        return `<span class="title-word">${chars}</span>`;
       })
-      .join('');
+      .join(' ');
     this.updateTitleSize();
   }
 

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BLENDS } from '../data/blends';
-import { computeTitleFontSize } from '../lib/packGeometry';
+import { computeMobileHeroTitleLayout, computeTitleFontSize } from '../lib/packGeometry';
 
 interface HeroSectionProps {
   sectionRef: React.RefObject<HTMLElement | null>;
@@ -50,6 +50,7 @@ export function HeroSection({
   onNext,
   onToggleAutoplay,
 }: HeroSectionProps) {
+  const stackRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const counterRef = useRef<HTMLDivElement | null>(null);
   const bitRefs = useRef<Array<HTMLImageElement | null>>([]);
@@ -58,14 +59,16 @@ export function HeroSection({
     String(activeIndex + 1).padStart(2, '0')
   );
   const [titleFontSize, setTitleFontSize] = useState<string>('calc(96 * var(--u))');
+  const [titleLineHeight, setTitleLineHeight] = useState<string>('');
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 820 : false
   );
 
-  // Measure and fit title so long blend names never collide with counter
+  // Measure and fit title so long blend names never collide with #play, pack, nav pill, or counter
   const updateTitleSize = (name: string) => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const heroHeight = sectionRef.current?.offsetHeight || vh;
     const mobile = vw < 820;
     setIsMobile(mobile);
 
@@ -75,16 +78,60 @@ export function HeroSection({
     ctx.font = '400 100px "Archivo Black", sans-serif';
 
     if (mobile) {
-      const base = Math.min(64, Math.max(40, vw * 0.125));
-      const longestWord = name
-        .split(' ')
-        .reduce((max, w) => Math.max(max, ctx.measureText(w).width), 0);
-      const px = computeTitleFontSize(base, vw - 36, longestWord);
-      setTitleFontSize(`${px.toFixed(1)}px`);
+      let measuredNavReserve: number | undefined;
+      const navPill = document.querySelector<HTMLElement>('.nav-pill');
+      if (navPill) {
+        const pillRect = navPill.getBoundingClientRect();
+        if (pillRect.height > 0 && pillRect.top > heroHeight * 0.5) {
+          measuredNavReserve = Math.max(68, Math.ceil(heroHeight - pillRect.top + 14));
+        }
+      }
+
+      const layout = computeMobileHeroTitleLayout({
+        name,
+        viewportWidth: vw,
+        viewportHeight: heroHeight,
+        hasNextButton: BLENDS.length > 1,
+        navBottomReservePx: measuredNavReserve,
+        measureWidthAt100Px: (text) => ctx.measureText(text).width,
+      });
+
+      if (stackRef.current) {
+        stackRef.current.style.setProperty('--hero-play-size', `${layout.playSizePx}px`);
+        stackRef.current.style.setProperty('--hero-stack-gap', `${layout.stackGapPx}px`);
+        stackRef.current.style.bottom =
+          measuredNavReserve !== undefined
+            ? `${layout.bottomReservePx}px`
+            : `calc(${layout.bottomReservePx}px + env(safe-area-inset-bottom, 0px))`;
+      }
+
+      let fittedPx = layout.fontSizePx;
+      const titleEl = titleRef.current;
+      if (titleEl) {
+        titleEl.style.lineHeight = String(layout.lineHeight);
+        titleEl.style.fontSize = `${fittedPx.toFixed(1)}px`;
+        for (let i = 0; i < 16; i++) {
+          const rect = titleEl.getBoundingClientRect();
+          const fitsHeight = rect.height <= layout.availableTitleHeightPx + 1;
+          const fitsWidth = titleEl.scrollWidth <= titleEl.clientWidth + 1;
+          if ((fitsHeight && fitsWidth) || fittedPx <= 15) break;
+          fittedPx = Math.max(15, fittedPx - 1);
+          titleEl.style.fontSize = `${fittedPx.toFixed(1)}px`;
+        }
+      }
+
+      setTitleLineHeight(String(layout.lineHeight));
+      setTitleFontSize(`${fittedPx.toFixed(1)}px`);
     } else {
+      if (stackRef.current) {
+        stackRef.current.style.removeProperty('--hero-play-size');
+        stackRef.current.style.removeProperty('--hero-stack-gap');
+        stackRef.current.style.bottom = '';
+      }
       const u = Math.min(vw / 1440, vh / 900);
       const measured = ctx.measureText(name).width;
       const px = computeTitleFontSize(96 * u, 760 * u, measured);
+      setTitleLineHeight('');
       setTitleFontSize(`${px.toFixed(1)}px`);
     }
   };
@@ -230,7 +277,7 @@ export function HeroSection({
     };
   }, [entered, reducedMotion, bitUrls.length]);
 
-  const words = displayedTitle.split(' ');
+  const words = displayedTitle.trim().split(/\s+/).filter(Boolean);
   const activeBlend = BLENDS[activeIndex];
 
   return (
@@ -277,37 +324,44 @@ export function HeroSection({
         aria-label="Kaffeesorten-Karussell – ziehen oder klicken"
       />
 
-      <button
-        id="play"
-        type="button"
-        className={entered ? 'entered' : ''}
-        aria-label="Nächste Sorte"
-        onClick={onNext}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M5 12h14" />
-          <path d="m13 6 6 6-6 6" />
-        </svg>
-      </button>
+      <div ref={stackRef} className="hero-cta-stack">
+        <button
+          id="play"
+          type="button"
+          className={entered ? 'entered' : ''}
+          aria-label="Nächste Sorte"
+          onClick={onNext}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 12h14" />
+            <path d="m13 6 6 6-6 6" />
+          </svg>
+        </button>
 
-      <h1
-        id="title"
-        ref={titleRef}
-        className="disp"
-        aria-live="polite"
-        style={{ fontSize: titleFontSize }}
-      >
-        {words.map((word, wIdx) => (
-          <span key={`${wIdx}-${word}`} className="title-word">
-            {Array.from(word).map((ch, cIdx) => (
-              <span key={cIdx} className="title-char">
-                {ch}
+        <h1
+          id="title"
+          ref={titleRef}
+          className="disp"
+          aria-live="polite"
+          style={{
+            fontSize: titleFontSize,
+            ...(titleLineHeight ? { lineHeight: titleLineHeight } : {}),
+          }}
+        >
+          {words.map((word, wIdx) => (
+            <span key={`${wIdx}-${word}`}>
+              <span className="title-word">
+                {Array.from(word).map((ch, cIdx) => (
+                  <span key={cIdx} className="title-char">
+                    {ch}
+                  </span>
+                ))}
               </span>
-            ))}
-            {wIdx < words.length - 1 ? '\u00A0' : ''}
-          </span>
-        ))}
-      </h1>
+              {wIdx < words.length - 1 ? ' ' : ''}
+            </span>
+          ))}
+        </h1>
+      </div>
 
       <div id="count" ref={counterRef} className={`disp ${entered ? 'entered' : ''}`} aria-hidden="true">
         {displayedCounter}
