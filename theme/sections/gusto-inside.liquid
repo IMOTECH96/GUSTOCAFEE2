@@ -1,9 +1,21 @@
 {%- liquid
-  assign fallback_img = 'gusto-pouch-blu.jpg' | asset_url
-  if settings.blend_2_front_image != blank
-    assign fallback_img = settings.blend_2_front_image | image_url: width: 900
-  elsif settings.blend_2_product != blank and settings.blend_2_product.featured_image != blank
-    assign fallback_img = settings.blend_2_product.featured_image | image_url: width: 900
+  assign showcase_col = settings.showcase_collection
+  assign showcase_limit = settings.showcase_limit | default: 10 | at_least: 1 | at_most: 24
+  assign fallback_prod = blank
+  if showcase_col != blank and showcase_col.products.size > 0
+    for prod in showcase_col.products limit: showcase_limit
+      assign fallback_prod = prod
+      break
+    endfor
+  endif
+
+  assign fallback_img = ''
+  if fallback_prod != blank
+    if fallback_prod.metafields.custom.gusto_3d_front_image != blank
+      assign fallback_img = fallback_prod.metafields.custom.gusto_3d_front_image.value | image_url: width: 900
+    elsif fallback_prod.featured_image != blank
+      assign fallback_img = fallback_prod.featured_image | image_url: width: 900
+    endif
   endif
 -%}
 
@@ -18,7 +30,9 @@
     <div class="scaled-frame">
       <div class="in-num disp" aria-hidden="true">01</div>
       <div id="inBar" aria-hidden="true">
-        <img src="{{ fallback_img }}" alt="" width="494" height="762" class="inside-webgl-fallback" data-inside-fallback-img>
+        {%- if fallback_img != blank -%}
+          <img src="{{ fallback_img }}" alt="" width="494" height="762" class="inside-webgl-fallback" data-inside-fallback-img>
+        {%- endif -%}
       </div>
     </div>
   </div>

@@ -6,11 +6,14 @@ export interface BlendAnalysisRow {
   bold?: boolean;
 }
 
+export type BlendDisplayMode = 'pouch' | 'flat';
+
 export interface BlendAssetInput {
   id: string;
   index: number;
   name: string;
   color: string;
+  displayMode?: BlendDisplayMode;
   weightGrams?: number;
   weightLabel?: string;
   ingredientsText: string;
@@ -29,6 +32,7 @@ export interface ProcessedBlendAsset {
   frontCanvas: HTMLCanvasElement;
   backCanvas: HTMLCanvasElement;
   frontUrl: string;
+  displayMode: BlendDisplayMode;
 }
 
 export interface ProcessedAssets {
@@ -279,15 +283,17 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function createPlaceholderFrontCanvas(blend: BlendAssetInput): HTMLCanvasElement {
-  const outW = 560;
+function createPlaceholderFrontCanvas(
+  blend: BlendAssetInput,
+  outW = 560
+): HTMLCanvasElement {
   const outH = Math.round(outW * POUCH_ASPECT);
   const canvas = document.createElement('canvas');
   canvas.width = outW;
   canvas.height = outH;
   const ctx = canvas.getContext('2d')!;
 
-  drawRoundedRect(ctx, outW * 0.06, outH * 0.03, outW * 0.88, outH * 0.94, 28);
+  drawRoundedRect(ctx, outW * 0.06, outH * 0.03, outW * 0.88, outH * 0.94, Math.round(outW * 0.05));
   ctx.fillStyle = blend.color || '#9fb0e3';
   ctx.fill();
 
@@ -309,20 +315,25 @@ function createPlaceholderFrontCanvas(blend: BlendAssetInput): HTMLCanvasElement
 
 async function createApprovedBackCanvas(
   frontCanvas: HTMLCanvasElement,
-  backImageUrl: string
+  backImageUrl: string,
+  displayMode: BlendDisplayMode
 ): Promise<HTMLCanvasElement> {
   const W = frontCanvas.width;
   const H = frontCanvas.height;
   const img = await loadImageForCanvas(backImageUrl);
 
-  const workW = 540;
-  const workH = Math.round((img.naturalHeight / img.naturalWidth) * workW);
+  const workW = Math.min(540, W);
+  const workH = Math.max(1, Math.round((img.naturalHeight / img.naturalWidth) * workW));
   const work = document.createElement('canvas');
   work.width = workW;
   work.height = workH;
   const wctx = work.getContext('2d', { willReadFrequently: true })!;
   wctx.drawImage(img, 0, 0, workW, workH);
-  const bounds = stripStudioBackground(work, true);
+
+  const bounds =
+    displayMode === 'flat'
+      ? { minX: 0, minY: 0, maxX: workW - 1, maxY: workH - 1 }
+      : stripStudioBackground(work, true);
   const cropW = bounds.maxX - bounds.minX + 1;
   const cropH = bounds.maxY - bounds.minY + 1;
 
@@ -330,6 +341,38 @@ async function createApprovedBackCanvas(
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
+
+  if (displayMode === 'flat') {
+    const marginX = W * 0.04;
+    const marginY = H * 0.03;
+    const cardW = W - marginX * 2;
+    const cardH = H - marginY * 2;
+    drawRoundedRect(ctx, marginX, marginY, cardW, cardH, W * 0.06);
+    ctx.fillStyle = '#fffdf9';
+    ctx.fill();
+    ctx.save();
+    drawRoundedRect(ctx, marginX, marginY, cardW, cardH, W * 0.06);
+    ctx.clip();
+    const pad = 0.08;
+    const availW = cardW * (1 - pad * 2);
+    const availH = cardH * (1 - pad * 2);
+    const scale = Math.min(availW / cropW, availH / cropH);
+    const drawW = cropW * scale;
+    const drawH = cropH * scale;
+    ctx.drawImage(
+      work,
+      bounds.minX,
+      bounds.minY,
+      cropW,
+      cropH,
+      marginX + (cardW - drawW) / 2,
+      marginY + (cardH - drawH) / 2,
+      drawW,
+      drawH
+    );
+    ctx.restore();
+    return canvas;
+  }
 
   // Use mirrored front silhouette as alpha mask so front & back seams align on 3D PlaneGeometry
   ctx.save();
@@ -364,7 +407,8 @@ async function createApprovedBackCanvas(
 
 function createProceduralBackCanvas(
   frontCanvas: HTMLCanvasElement,
-  blend: BlendAssetInput
+  blend: BlendAssetInput,
+  displayMode: BlendDisplayMode
 ): HTMLCanvasElement {
   const W = frontCanvas.width;
   const H = frontCanvas.height;
@@ -373,36 +417,44 @@ function createProceduralBackCanvas(
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.save();
-  ctx.translate(W, 0);
-  ctx.scale(-1, 1);
-  ctx.drawImage(frontCanvas, 0, 0, W, H);
-  ctx.restore();
+  if (displayMode === 'flat') {
+    const marginX = W * 0.04;
+    const marginY = H * 0.03;
+    drawRoundedRect(ctx, marginX, marginY, W - marginX * 2, H - marginY * 2, W * 0.06);
+    ctx.fillStyle = blend.color || '#9fb0e3';
+    ctx.fill();
+  } else {
+    ctx.save();
+    ctx.translate(W, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(frontCanvas, 0, 0, W, H);
+    ctx.restore();
 
-  ctx.save();
-  ctx.globalCompositeOperation = 'source-atop';
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
 
-  const sealH = H * 0.075;
-  ctx.fillStyle = blend.color;
-  ctx.globalAlpha = 0.92;
-  ctx.fillRect(0, sealH, W, H - sealH * 2);
+    const sealH = H * 0.075;
+    ctx.fillStyle = blend.color;
+    ctx.globalAlpha = 0.92;
+    ctx.fillRect(0, sealH, W, H - sealH * 2);
 
-  ctx.globalAlpha = 0.42;
-  ctx.fillRect(0, 0, W, sealH);
-  ctx.fillRect(0, H - sealH, W, sealH);
+    ctx.globalAlpha = 0.42;
+    ctx.fillRect(0, 0, W, sealH);
+    ctx.fillRect(0, H - sealH, W, sealH);
 
-  ctx.globalAlpha = 1;
-  const sheen = ctx.createLinearGradient(0, 0, W, 0);
-  sheen.addColorStop(0, 'rgba(0,0,0,0.10)');
-  sheen.addColorStop(0.28, 'rgba(255,255,255,0.14)');
-  sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
-  sheen.addColorStop(0.8, 'rgba(0,0,0,0.04)');
-  sheen.addColorStop(1, 'rgba(0,0,0,0.14)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(0, 0, W, H);
-  ctx.restore();
+    ctx.globalAlpha = 1;
+    const sheen = ctx.createLinearGradient(0, 0, W, 0);
+    sheen.addColorStop(0, 'rgba(0,0,0,0.10)');
+    sheen.addColorStop(0.28, 'rgba(255,255,255,0.14)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.8, 'rgba(0,0,0,0.04)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.14)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
 
-  const ink = mixHex(blend.color, '#1d1a22', 0.78);
+  const ink = mixHex(blend.color || '#9fb0e3', '#1d1a22', 0.78);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -410,10 +462,14 @@ function createProceduralBackCanvas(
   ctx.font = `400 ${Math.round(0.082 * W)}px "Archivo Black", sans-serif`;
   ctx.fillText('GUSTO CAFFÈ', W * 0.5, H * 0.145);
 
-  const weightLabel =
-    blend.weightLabel || `${blend.weightGrams || 1000} G`;
-  ctx.font = `500 ${Math.round(0.04 * W)}px "DM Mono", monospace`;
-  ctx.fillText(`${blend.name} · ${weightLabel}`, W * 0.5, H * 0.185);
+  const resolvedWeight =
+    blend.weightLabel?.trim() ||
+    (blend.weightGrams ? `${blend.weightGrams} G` : '');
+  const subtitleHeader = resolvedWeight
+    ? `${blend.name} · ${resolvedWeight}`
+    : blend.name;
+  ctx.font = `500 ${Math.round(0.038 * W)}px "DM Mono", monospace`;
+  ctx.fillText(subtitleHeader, W * 0.5, H * 0.185, W * 0.78);
 
   const px = W * 0.15;
   const py = H * 0.215;
@@ -433,14 +489,18 @@ function createProceduralBackCanvas(
   ctx.font = `400 ${Math.round(0.056 * W)}px "Archivo Black", sans-serif`;
   ctx.fillText(blend.roastProfileHeading || 'RÖSTPROFIL', padX, py + ph * 0.11);
 
+  const subheading =
+    blend.roastProfileSubheading?.trim() ||
+    (blend.weightGrams
+      ? `Pro ${blend.weightGrams} g ganze Bohnen`
+      : displayMode === 'flat'
+        ? 'Produktübersicht'
+        : '');
   ctx.font = `400 ${Math.round(0.028 * W)}px "DM Mono", monospace`;
   ctx.fillStyle = 'rgba(29,26,34,0.82)';
-  ctx.fillText(
-    blend.roastProfileSubheading ||
-      `Pro ${blend.weightGrams || 1000} g ganze Bohnen`,
-    padX,
-    py + ph * 0.19
-  );
+  if (subheading) {
+    ctx.fillText(subheading, padX, py + ph * 0.19, rightX - padX);
+  }
 
   ctx.fillStyle = '#1d1a22';
   ctx.fillRect(padX, py + ph * 0.235, rightX - padX, Math.max(1.5, H * 0.0022));
@@ -451,9 +511,9 @@ function createProceduralBackCanvas(
     ctx.font = `${row.bold ? 500 : 400} ${Math.round(0.026 * W)}px "DM Mono", monospace`;
     ctx.fillStyle = '#1d1a22';
     ctx.textAlign = 'left';
-    ctx.fillText(row.label, padX, ry);
+    ctx.fillText(row.label, padX, ry, (rightX - padX) * 0.54);
     ctx.textAlign = 'right';
-    ctx.fillText(row.value, rightX, ry);
+    ctx.fillText(row.value, rightX, ry, (rightX - padX) * 0.44);
 
     if (idx < rows.length - 1) {
       ctx.fillStyle = 'rgba(29,26,34,0.14)';
@@ -498,7 +558,10 @@ function createProceduralBackCanvas(
   ctx.fillStyle = ink;
   ctx.font = `500 ${Math.round(0.036 * W)}px "DM Mono", monospace`;
   ctx.fillText(
-    blend.footerStamp || 'TROMMELRÖSTUNG · ITALIEN',
+    blend.footerStamp ||
+      (displayMode === 'flat'
+        ? 'GUSTO CAFFÈ · ORIGINALWARE'
+        : 'TROMMELRÖSTUNG · ITALIEN'),
     W * 0.5,
     confirmedBarcode ? H * 0.875 : H * 0.82
   );
@@ -521,69 +584,135 @@ export async function ensureFontsReady(): Promise<void> {
   }
 }
 
-async function processSinglePouch(blend: BlendAssetInput): Promise<ProcessedBlendAsset> {
+async function processSingleBlendAsset(
+  blend: BlendAssetInput,
+  isMobile = false
+): Promise<ProcessedBlendAsset> {
+  const displayMode: BlendDisplayMode =
+    blend.displayMode === 'flat' ? 'flat' : 'pouch';
+  const outW = isMobile ? 420 : 560;
+  const outH = Math.round(outW * POUCH_ASPECT);
+  const workW = isMobile ? 380 : 540;
   let frontCanvas: HTMLCanvasElement;
 
-  try {
-    const img = await loadImageForCanvas(blend.imageUrl);
-    const workW = 540;
-    const workH = Math.max(1, Math.round((img.naturalHeight / img.naturalWidth) * workW));
-    const work = document.createElement('canvas');
-    work.width = workW;
-    work.height = workH;
-    const wctx = work.getContext('2d', { willReadFrequently: true })!;
-    wctx.drawImage(img, 0, 0, workW, workH);
+  if (!blend.imageUrl) {
+    frontCanvas = createPlaceholderFrontCanvas(blend, outW);
+  } else {
+    try {
+      const img = await loadImageForCanvas(blend.imageUrl);
+      frontCanvas = document.createElement('canvas');
+      frontCanvas.width = outW;
+      frontCanvas.height = outH;
+      const fctx = frontCanvas.getContext('2d')!;
 
-    const bounds =
-      blend.cutoutBackground === false
-        ? computeOpaqueBounds(
-            wctx.getImageData(0, 0, workW, workH).data,
-            workW,
-            workH
-          )
-        : stripStudioBackground(work, true);
+      if (displayMode === 'flat') {
+        // Framed 2D studio product card without slow pixel cutout
+        const marginX = outW * 0.04;
+        const marginY = outH * 0.03;
+        const cardW = outW - marginX * 2;
+        const cardH = outH - marginY * 2;
+        const radius = outW * 0.06;
 
-    const cropW = bounds.maxX - bounds.minX + 1;
-    const cropH = bounds.maxY - bounds.minY + 1;
+        drawRoundedRect(fctx, marginX, marginY, cardW, cardH, radius);
+        fctx.fillStyle = '#fffdf9';
+        fctx.fill();
 
-    const outW = 560;
-    const outH = Math.round(outW * POUCH_ASPECT);
-    frontCanvas = document.createElement('canvas');
-    frontCanvas.width = outW;
-    frontCanvas.height = outH;
-    const fctx = frontCanvas.getContext('2d')!;
+        fctx.save();
+        drawRoundedRect(fctx, marginX, marginY, cardW, cardH, radius);
+        fctx.clip();
 
-    const pad = 0.015;
-    const availW = outW * (1 - pad * 2);
-    const availH = outH * (1 - pad * 2);
-    const scale = Math.min(availW / cropW, availH / cropH);
-    const drawW = cropW * scale;
-    const drawH = cropH * scale;
-    const dx = (outW - drawW) / 2;
-    const dy = (outH - drawH) / 2;
-    fctx.drawImage(work, bounds.minX, bounds.minY, cropW, cropH, dx, dy, drawW, drawH);
-  } catch (err) {
-    console.warn(`Pouch image fallback for "${blend.name}":`, err);
-    frontCanvas = createPlaceholderFrontCanvas(blend);
+        const pad = 0.09;
+        const availW = cardW * (1 - pad * 2);
+        const availH = cardH * (1 - pad * 2);
+        const natW = Math.max(1, img.naturalWidth);
+        const natH = Math.max(1, img.naturalHeight);
+        const scale = Math.min(availW / natW, availH / natH);
+        const drawW = natW * scale;
+        const drawH = natH * scale;
+        fctx.drawImage(
+          img,
+          marginX + (cardW - drawW) / 2,
+          marginY + (cardH - drawH) / 2,
+          drawW,
+          drawH
+        );
+        fctx.restore();
+
+        drawRoundedRect(fctx, marginX, marginY, cardW, cardH, radius);
+        fctx.strokeStyle = 'rgba(29, 26, 34, 0.08)';
+        fctx.lineWidth = Math.max(1.5, outW * 0.004);
+        fctx.stroke();
+      } else {
+        const workH = Math.max(
+          1,
+          Math.round((img.naturalHeight / img.naturalWidth) * workW)
+        );
+        const work = document.createElement('canvas');
+        work.width = workW;
+        work.height = workH;
+        const wctx = work.getContext('2d', { willReadFrequently: true })!;
+        wctx.drawImage(img, 0, 0, workW, workH);
+
+        const bounds =
+          blend.cutoutBackground === false
+            ? computeOpaqueBounds(
+                wctx.getImageData(0, 0, workW, workH).data,
+                workW,
+                workH
+              )
+            : stripStudioBackground(work, true);
+
+        const cropW = bounds.maxX - bounds.minX + 1;
+        const cropH = bounds.maxY - bounds.minY + 1;
+
+        const pad = 0.015;
+        const availW = outW * (1 - pad * 2);
+        const availH = outH * (1 - pad * 2);
+        const scale = Math.min(availW / cropW, availH / cropH);
+        const drawW = cropW * scale;
+        const drawH = cropH * scale;
+        const dx = (outW - drawW) / 2;
+        const dy = (outH - drawH) / 2;
+        fctx.drawImage(
+          work,
+          bounds.minX,
+          bounds.minY,
+          cropW,
+          cropH,
+          dx,
+          dy,
+          drawW,
+          drawH
+        );
+      }
+    } catch (err) {
+      console.warn(`Product texture fallback for "${blend.name}":`, err);
+      frontCanvas = createPlaceholderFrontCanvas(blend, outW);
+    }
   }
 
   let backCanvas: HTMLCanvasElement;
   if (blend.backImageUrl) {
     try {
-      backCanvas = await createApprovedBackCanvas(frontCanvas, blend.backImageUrl);
+      backCanvas = await createApprovedBackCanvas(
+        frontCanvas,
+        blend.backImageUrl,
+        displayMode
+      );
     } catch (err) {
       console.warn(`Back image fallback for "${blend.name}":`, err);
-      backCanvas = createProceduralBackCanvas(frontCanvas, blend);
+      backCanvas = createProceduralBackCanvas(frontCanvas, blend, displayMode);
     }
   } else {
-    backCanvas = createProceduralBackCanvas(frontCanvas, blend);
+    backCanvas = createProceduralBackCanvas(frontCanvas, blend, displayMode);
   }
 
   const frontUrl = frontCanvas.toDataURL('image/png');
-  return { frontCanvas, backCanvas, frontUrl };
+  return { frontCanvas, backCanvas, frontUrl, displayMode };
 }
 
 async function processIngredientBits(ingredientsSheetUrl: string): Promise<string[]> {
+  if (!ingredientsSheetUrl) return [];
   try {
     const sheet = await loadImageForCanvas(ingredientsSheetUrl);
     const sw = sheet.naturalWidth;
@@ -635,10 +764,69 @@ async function processIngredientBits(ingredientsSheetUrl: string): Promise<strin
   }
 }
 
+const singleBlendCache = new Map<string, Promise<ProcessedBlendAsset>>();
+const bitsCache = new Map<string, Promise<string[]>>();
 const assetCacheBySignature = new Map<string, Promise<ProcessedAssets>>();
 
+function buildBlendSignature(b: BlendAssetInput, isMobile: boolean): string {
+  return JSON.stringify({
+    id: b.id,
+    name: b.name,
+    color: b.color,
+    displayMode: b.displayMode || 'pouch',
+    imageUrl: b.imageUrl,
+    backImageUrl: b.backImageUrl || '',
+    cutoutBackground: b.cutoutBackground !== false,
+    ingredientsText: b.ingredientsText,
+    weightGrams: b.weightGrams,
+    weightLabel: b.weightLabel,
+    barcodeText: b.barcodeText,
+    analysis: b.analysis,
+    isMobile,
+  });
+}
+
 export function clearProcessedAssetsCache(): void {
+  singleBlendCache.clear();
+  bitsCache.clear();
   assetCacheBySignature.clear();
+}
+
+export function loadIngredientBits(
+  ingredientsSheetUrl: string,
+  options: { bypassCache?: boolean } = {}
+): Promise<string[]> {
+  if (options.bypassCache) {
+    bitsCache.delete(ingredientsSheetUrl);
+  }
+  const cached = bitsCache.get(ingredientsSheetUrl);
+  if (cached) return cached;
+  const promise = processIngredientBits(ingredientsSheetUrl);
+  bitsCache.set(ingredientsSheetUrl, promise);
+  return promise;
+}
+
+export function loadSingleBlendAsset(
+  blend: BlendAssetInput,
+  options: { bypassCache?: boolean; isMobile?: boolean } = {}
+): Promise<ProcessedBlendAsset> {
+  const isMobile =
+    options.isMobile ??
+    (typeof window !== 'undefined' && window.innerWidth < 820);
+  const sig = buildBlendSignature(blend, isMobile);
+
+  if (options.bypassCache) {
+    singleBlendCache.delete(sig);
+  }
+  const cached = singleBlendCache.get(sig);
+  if (cached) return cached;
+
+  const promise = (async () => {
+    await ensureFontsReady();
+    return processSingleBlendAsset(blend, isMobile);
+  })();
+  singleBlendCache.set(sig, promise);
+  return promise;
 }
 
 export function loadProcessedAssets(
@@ -646,21 +834,10 @@ export function loadProcessedAssets(
   ingredientsSheetUrl: string,
   options: { bypassCache?: boolean } = {}
 ): Promise<ProcessedAssets> {
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 820;
   const signature = JSON.stringify({
     ingredientsSheetUrl,
-    blends: blendsInput.map((b) => ({
-      id: b.id,
-      name: b.name,
-      color: b.color,
-      imageUrl: b.imageUrl,
-      backImageUrl: b.backImageUrl || '',
-      cutoutBackground: b.cutoutBackground !== false,
-      ingredientsText: b.ingredientsText,
-      weightGrams: b.weightGrams,
-      weightLabel: b.weightLabel,
-      barcodeText: b.barcodeText,
-      analysis: b.analysis,
-    })),
+    blends: blendsInput.map((b) => buildBlendSignature(b, isMobile)),
   });
 
   if (options.bypassCache) {
@@ -673,8 +850,17 @@ export function loadProcessedAssets(
   const promise = (async () => {
     await ensureFontsReady();
     const [blends, bitUrls] = await Promise.all([
-      Promise.all(blendsInput.map((b) => processSinglePouch(b))),
-      processIngredientBits(ingredientsSheetUrl),
+      Promise.all(
+        blendsInput.map((b) =>
+          loadSingleBlendAsset(b, {
+            bypassCache: options.bypassCache,
+            isMobile,
+          })
+        )
+      ),
+      loadIngredientBits(ingredientsSheetUrl, {
+        bypassCache: options.bypassCache,
+      }),
     ]);
     return { blends, bitUrls };
   })();

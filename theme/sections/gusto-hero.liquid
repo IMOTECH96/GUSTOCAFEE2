@@ -1,31 +1,59 @@
 {%- liquid
-  assign init_idx0 = section.settings.initial_blend_index | default: 1 | plus: 0
-  assign init_num = init_idx0 | plus: 1
-  assign k_title = 'blend_' | append: init_num | append: '_title'
-  assign k_front = 'blend_' | append: init_num | append: '_front_image'
-  assign k_prod = 'blend_' | append: init_num | append: '_product'
-  assign fallback_images = 'gusto-pouch-rossa.jpg,gusto-pouch-blu.jpg,gusto-pouch-superiore.jpg,gusto-pouch-arabica.jpg,gusto-pouch-classica.jpg' | split: ','
-  assign init_prod = settings[k_prod]
-  assign init_name = settings[k_title]
-  if init_name == blank and init_prod != blank
-    assign init_name = init_prod.title | upcase
+  assign showcase_col = settings.showcase_collection
+  assign showcase_limit = settings.showcase_limit | default: 10 | at_least: 1 | at_most: 24
+  assign showcase_count = 0
+  if showcase_col != blank and showcase_col.products.size > 0
+    assign showcase_count = showcase_col.products.size | at_most: showcase_limit
   endif
-  if init_name == blank
-    assign init_name = 'BORBONE BLU'
+
+  assign init_pos = section.settings.initial_blend_position | default: 1 | at_least: 1
+  assign init_idx0 = 0
+  if showcase_count > 0
+    assign clamped_pos = init_pos | at_most: showcase_count
+    assign init_idx0 = clamped_pos | minus: 1
   endif
-  assign init_img = fallback_images[init_idx0] | asset_url
-  if settings[k_front] != blank
-    assign init_img = settings[k_front] | image_url: width: 900
-  elsif init_prod != blank and init_prod.metafields.custom.gusto_3d_front_image != blank
-    assign init_img = init_prod.metafields.custom.gusto_3d_front_image.value | image_url: width: 900
-  elsif init_prod != blank and init_prod.featured_image != blank
-    assign init_img = init_prod.featured_image | image_url: width: 900
+
+  assign init_prod = blank
+  if showcase_col != blank and showcase_count > 0
+    for prod in showcase_col.products limit: showcase_limit
+      if forloop.index0 == init_idx0
+        assign init_prod = prod
+        break
+      endif
+    endfor
   endif
+
+  assign init_name = ''
+  if init_prod != blank
+    assign init_name = init_prod.title
+    if init_prod.metafields.custom.gusto_display_title != blank
+      assign custom_title = init_prod.metafields.custom.gusto_display_title.value | strip
+      if custom_title != blank
+        assign init_name = custom_title
+      endif
+    endif
+    assign init_name = init_name | upcase
+  endif
+
+  assign init_img = ''
+  if init_prod != blank
+    if init_prod.metafields.custom.gusto_3d_front_image != blank
+      assign init_img = init_prod.metafields.custom.gusto_3d_front_image.value | image_url: width: 900
+    elsif init_prod.featured_image != blank
+      assign init_img = init_prod.featured_image | image_url: width: 900
+    endif
+  endif
+
   assign words = init_name | split: ' '
-  assign count_num = init_num | prepend: '0'
+  assign display_num = init_idx0 | plus: 1
+  if display_num < 10
+    assign count_num = display_num | prepend: '0'
+  else
+    assign count_num = display_num | append: ''
+  endif
 -%}
 
-<div data-gusto-3d-root data-section-id="{{ section.id }}">
+<div data-gusto-3d-root data-section-id="{{ section.id }}" data-showcase-count="{{ showcase_count }}">
   <canvas id="gl" data-testid="webgl-canvas"></canvas>
 
   {%- if section.settings.enable_intro and request.design_mode == false -%}
@@ -88,55 +116,85 @@
   <section
     id="flavors"
     data-testid="hero-section"
-    data-active-blend="{{ init_prod.handle | default: init_name | handleize }}"
+    data-active-blend="{% if init_prod != blank %}{{ init_prod.handle }}{% else %}empty{% endif %}"
   >
+    {%- for block in section.blocks -%}
+      {%- assign b_idx0 = block.settings.blend_position | default: 1 | minus: 1 | at_least: 0 -%}
+      <span class="sr-only" data-blend-index="{{ b_idx0 }}" {{ block.shopify_attributes }}></span>
+    {%- endfor -%}
+
     <div class="reveal" aria-hidden="true"></div>
     <div class="rings" aria-hidden="true"></div>
     <div class="bits" aria-hidden="true"></div>
 
-    <div class="hero-webgl-fallback" aria-hidden="true">
-      <img src="{{ init_img }}" alt="{{ init_name | escape }}" width="494" height="762" data-hero-fallback-img>
-    </div>
+    {%- if showcase_count > 0 -%}
+      <div class="hero-webgl-fallback" aria-hidden="true">
+        {%- if init_img != blank -%}
+          <img src="{{ init_img }}" alt="{{ init_name | escape }}" width="494" height="762" data-hero-fallback-img>
+        {%- endif -%}
+      </div>
 
-    <div
-      class="arc-hit"
-      aria-label="Kaffeesorten-Karussell – ziehen oder klicken"
-    ></div>
+      <div
+        class="arc-hit"
+        aria-label="Kaffeesorten-Karussell – ziehen oder klicken"
+      ></div>
 
-    <button
-      id="play"
-      type="button"
-      aria-label="Nächste Sorte"
-    >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M5 12h14" />
-        <path d="m13 6 6 6-6 6" />
-      </svg>
-    </button>
-
-    <h1 id="title" class="disp" aria-live="polite" style="font-size: calc(96 * var(--u));">
-      {%- for word in words -%}
-        <span class="title-word">
-          {{- word -}}{%- unless forloop.last -%}&nbsp;{%- endunless -%}
-        </span>
-      {%- endfor -%}
-    </h1>
-
-    <div id="count" class="disp" aria-hidden="true">{{ count_num }}</div>
-
-    <button
-      id="auto"
-      type="button"
-      aria-pressed="{% if section.settings.autoplay_default %}true{% else %}false{% endif %}"
-    >
-      <span class="auto-ring">
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
-          <rect x="2" y="1.5" width="2" height="7" rx="1" />
-          <rect x="6" y="1.5" width="2" height="7" rx="1" />
+      <button
+        id="play"
+        type="button"
+        aria-label="Nächste Sorte"
+        {% if showcase_count <= 1 %}hidden{% endif %}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14" />
+          <path d="m13 6 6 6-6 6" />
         </svg>
-      </span>
-      <span class="auto-label">Autoplay</span>
-    </button>
+      </button>
+
+      <h1 id="title" class="disp" aria-live="polite" style="font-size: calc(96 * var(--u));">
+        {%- for word in words -%}
+          <span class="title-word">
+            {{- word -}}{%- unless forloop.last -%}&nbsp;{%- endunless -%}
+          </span>
+        {%- endfor -%}
+      </h1>
+
+      <div id="count" class="disp" aria-hidden="true">{{ count_num }}</div>
+
+      <button
+        id="auto"
+        type="button"
+        aria-pressed="{% if section.settings.autoplay_default %}true{% else %}false{% endif %}"
+        {% if showcase_count <= 1 %}hidden{% endif %}
+      >
+        <span class="auto-ring">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+            <rect x="2" y="1.5" width="2" height="7" rx="1" />
+            <rect x="6" y="1.5" width="2" height="7" rx="1" />
+          </svg>
+        </span>
+        <span class="auto-label">Autoplay</span>
+      </button>
+    {%- else -%}
+      <div class="hero-empty-state" data-testid="hero-empty-state">
+        <p class="mono text-xs uppercase tracking-[0.16em] text-[#1d1a22]/65">
+          {{ settings.store_brand | default: shop.name }}
+        </p>
+        <h1 class="disp mt-3 text-center text-4xl leading-none tracking-tight text-[#1d1a22] md:text-6xl">
+          {{ section.settings.empty_headline | default: 'KAFFEEGENUSS ENTDECKEN' | escape }}
+        </h1>
+        <p class="mt-4 max-w-md text-center text-sm text-[#1d1a22]/75">
+          {{ section.settings.empty_caption | default: 'Wählen Sie in den Theme-Einstellungen unter Startseiten-Sortiment eine Shopify-Kollektion für die Startseite.' | escape }}
+        </p>
+        <button
+          type="button"
+          data-gusto-open-catalog
+          class="mt-6 inline-flex items-center gap-2 rounded-full bg-[#1d1a22] px-6 py-3 text-xs font-semibold uppercase tracking-[0.12em] text-[#f8f2ea]"
+        >
+          Gesamtsortiment öffnen
+        </button>
+      </div>
+    {%- endif -%}
   </section>
 
   {%- render 'gusto-blends-data',
@@ -153,20 +211,17 @@
   "settings": [
     {
       "type": "paragraph",
-      "content": "Diese Section startet das globale 3D-Canvas für Startseiten-Sections (Hero -> Röstung -> Shop). Die 5 Sorten und Bilder verwalten Sie in den Theme-Einstellungen unter '3D Sorten'."
+      "content": "Steuert das globale 3D-Canvas für die Startseite. Die Produkte verwaltet Ihr Team dynamisch in den Theme-Einstellungen unter 'Startseiten-Sortiment'."
     },
     {
-      "type": "select",
-      "id": "initial_blend_index",
-      "label": "Start-Sorte beim Laden",
-      "options": [
-        { "value": "0", "label": "01 (Borbone Rossa)" },
-        { "value": "1", "label": "02 (Borbone Blu)" },
-        { "value": "2", "label": "03 (Crema Superiore)" },
-        { "value": "3", "label": "04 (Cento Arabica)" },
-        { "value": "4", "label": "05 (Crema Classica)" }
-      ],
-      "default": "1"
+      "type": "range",
+      "id": "initial_blend_position",
+      "min": 1,
+      "max": 24,
+      "step": 1,
+      "label": "Start-Position in der Kollektion",
+      "info": "1 = erstes Produkt der Startseiten-Kollektion.",
+      "default": 1
     },
     {
       "type": "checkbox",
@@ -183,28 +238,36 @@
       "type": "checkbox",
       "id": "autoplay_default",
       "label": "Karussell-Autoplay aktiv",
-      "info": "Standardmäßig beim Start aktivieren.",
+      "info": "Bei nur einem Produkt automatisch deaktiviert.",
       "default": true
+    },
+    {
+      "type": "text",
+      "id": "empty_headline",
+      "label": "Überschrift bei leerer Kollektion",
+      "default": "KAFFEEGENUSS ENTDECKEN"
+    },
+    {
+      "type": "textarea",
+      "id": "empty_caption",
+      "label": "Hinweis bei leerer Kollektion",
+      "default": "Wählen Sie in den Theme-Einstellungen unter Startseiten-Sortiment eine Shopify-Kollektion für die Startseite."
     }
   ],
   "blocks": [
     {
       "type": "blend_focus",
       "name": "Sorten-Fokus",
-      "limit": 5,
+      "limit": 24,
       "settings": [
         {
-          "type": "select",
-          "id": "blend_index",
-          "label": "Sorte im Karussell fokussieren",
-          "options": [
-            { "value": "0", "label": "Sorte 01" },
-            { "value": "1", "label": "Sorte 02" },
-            { "value": "2", "label": "Sorte 03" },
-            { "value": "3", "label": "Sorte 04" },
-            { "value": "4", "label": "Sorte 05" }
-          ],
-          "default": "1"
+          "type": "range",
+          "id": "blend_position",
+          "min": 1,
+          "max": 24,
+          "step": 1,
+          "label": "Position in Kollektion fokussieren",
+          "default": 1
         }
       ]
     }

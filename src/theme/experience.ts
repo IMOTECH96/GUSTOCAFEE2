@@ -1,8 +1,10 @@
 import {
   BlendAssetInput,
-  ProcessedAssets,
+  BlendDisplayMode,
+  ProcessedBlendAsset,
   clearProcessedAssetsCache,
-  loadProcessedAssets,
+  loadIngredientBits,
+  loadSingleBlendAsset,
 } from '../lib/assetProcessor';
 import { flyPacksToCart } from '../lib/flyToCart';
 import {
@@ -15,6 +17,7 @@ import {
   computeTravellerState,
   createStormSeeds,
   entranceEase,
+  getHeroArcPoolSlots,
   glideEase,
   lerp,
   mixHex,
@@ -29,6 +32,8 @@ import {
 import { ThreePackStage } from '../lib/threeStage';
 
 interface BlendConfig extends BlendAssetInput {
+  productId?: number;
+  displayMode?: BlendDisplayMode;
   productUrl: string;
   variantId: number | null;
   variantAmbiguous: boolean;
@@ -36,11 +41,12 @@ interface BlendConfig extends BlendAssetInput {
   priceCents: number;
   available: boolean;
   productLinked: boolean;
-  bitIndex: number;
+  bitIndex?: number;
 }
 
 interface ExperiencePayload {
   blends: BlendConfig[];
+  rangeItems?: BlendConfig[];
   initialBlendIndex: number;
   ingredientsSheetUrl: string;
   introEnabled: boolean;
@@ -70,10 +76,17 @@ class GustoExperienceController {
   private payload: ExperiencePayload;
   private reducedMotion: boolean;
   private autoplay: boolean;
-  private assets: ProcessedAssets | null = null;
   private stage: ThreePackStage | null = null;
   private webglFailed = false;
   private destroyed = false;
+
+  // Progressive lazy-loading caches & queue
+  private processedBlends = new Map<number, ProcessedBlendAsset>();
+  private processedRange = new Map<number, ProcessedBlendAsset>();
+  private bitUrls: string[] = [];
+  private textureQueue: Array<{ kind: 'blend' | 'range'; index: number; priority: number }> = [];
+  private queuedOrDoneKeys = new Set<string>();
+  private activeTextureWorkers = 0;
 
   private frameHandle = 0;
   private glideRaf = 0;
@@ -89,7 +102,6 @@ class GustoExperienceController {
   private modalOpen = false;
   private overPack = false;
 
-  // Mutable animation state
   private anim = {
     entered: false,
     pos: -2.6,
@@ -120,13 +132,13 @@ class GustoExperienceController {
     mobileCardsCentered: false,
   };
 
-  // Range 3-pack builder state
+  // Range 3-pack builder state (completely separated from hero showcase products)
   private slots: Array<number | null> = [null, null, null];
   private rangeTouched = false;
   private rangeAutoFilled = false;
   private rangeSubmitting = false;
 
-  // Dynamic DOM references (re-queryable on section reorder)
+  // Dynamic DOM references
   private canvasEl: HTMLCanvasElement | null = null;
   private heroEl: HTMLElement | null = null;
   private revealEl: HTMLElement | null = null;
@@ -155,24 +167,35 @@ class GustoExperienceController {
 
   private shopEl: HTMLElement | null = null;
   private cardsStripEl: HTMLElement | null = null;
-  private pkImgs: Array<HTMLImageElement | null> = [];
+  private pkEls: Array<HTMLElement | null> = [];
   private rangeEl: HTMLElement | null = null;
   private navEl: HTMLElement | null = null;
   private basketEl: HTMLElement | null = null;
 
   constructor(payload: ExperiencePayload) {
-    this.payload = payload;
+    this.payload = {
+      ...payload,
+      blends: Array.isArray(payload.blends) ? payload.blends : [],
+      rangeItems: Array.isArray(payload.rangeItems) ? payload.rangeItems : [],
+    };
     this.reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    this.autoplay = payload.autoplayDefault && !this.reducedMotion;
+    this.autoplay =
+      Boolean(payload.autoplayDefault) &&
+      !this.reducedMotion &&
+      this.payload.blends.length > 1;
     this.activeIndex = clamp(
       payload.initialBlendIndex || 0,
       0,
-      Math.max(0, payload.blends.length - 1)
+      Math.max(0, this.payload.blends.length - 1)
     );
     this.anim.target = this.activeIndex;
     this.anim.pos = this.activeIndex;
+  }
+
+  private get rangeItems(): BlendConfig[] {
+    return this.payload.rangeItems || [];
   }
 
   private setTimeoutTracked(fn: () => void, ms: number): number {
@@ -192,7 +215,7 @@ class GustoExperienceController {
     );
   }
 
-  private addSectionListener<K extends keyof WindowEventMap>(
+  private addSectionListener(
     target: EventTarget | null,
     type: string,
     listener: (ev: Event) => void,
@@ -222,13 +245,14 @@ class GustoExperienceController {
     this.bindInsideControls();
     this.bindShopSection();
     this.bindRangeBuilder();
-    if (this.assets) {
-      this.populateHeroBits(this.assets.bitUrls);
-      this.populateStormPieces(this.assets.bitUrls);
-      this.updatePouchImages(this.assets);
-    } else {
-      this.renderRangeSlots();
+    if (this.bitUrls.length > 0) {
+      this.populateHeroBits(this.bitUrls);
+      this.populateStormPieces(this.bitUrls);
     }
+    this.syncLiveCardClass();
+    this.processedBlends.forEach((asset, i) => this.applyBlendAssetToDom(i, asset));
+    this.processedRange.forEach((asset, i) => this.applyRangeAssetToDom(i, asset));
+    this.renderRangeSlots();
     this.stage?.resize(window.innerWidth, window.innerHeight);
   }
 
@@ -265,10 +289,11 @@ class GustoExperienceController {
 
     this.shopEl = document.getElementById('shop');
     this.cardsStripEl = this.shopEl?.querySelector('.cards') as HTMLElement | null;
-    this.pkImgs = this.payload.blends.map(
+    this.pkEls = this.payload.blends.map(
       (_, i) =>
-        (this.shopEl?.querySelector(`[data-shop-card="${i}"] .pk`) as HTMLImageElement) ||
-        null
+        (this.shopEl?.querySelector(
+          `[data-shop-card="${i}"] [data-shop-pack-img]`
+        ) as HTMLElement | null) || null
     );
 
     this.rangeEl = document.getElementById('range');
@@ -276,15 +301,22 @@ class GustoExperienceController {
     this.basketEl = document.querySelector('.nav-basket');
   }
 
+  private syncLiveCardClass() {
+    this.shopEl?.querySelectorAll<HTMLElement>('[data-shop-card]').forEach((card, cIdx) => {
+      card.classList.toggle('live', cIdx === this.activeIndex);
+    });
+  }
+
   init() {
     this.queryDom();
-    if (!this.heroEl || this.payload.blends.length === 0) return;
+    if (!this.heroEl) return;
 
     const activeBlend = this.payload.blends[this.activeIndex];
     if (activeBlend) {
       document.documentElement.style.setProperty('--flav', activeBlend.color);
     }
 
+    this.syncLiveCardClass();
     this.initWebGL();
     this.initIntro();
     this.bindHeroControls();
@@ -293,8 +325,10 @@ class GustoExperienceController {
     this.bindRangeBuilder();
     this.bindWheelAndKeys();
     this.bindModalStateListener();
-    this.loadTextures();
-    this.updateTitleDisplay(activeBlend?.name || '', 1, false);
+    this.startProgressiveTexturePipeline();
+    if (activeBlend) {
+      this.updateTitleDisplay(activeBlend.name, 1, false);
+    }
     this.updateAutoplayBtn();
     this.startLoop();
   }
@@ -310,9 +344,25 @@ class GustoExperienceController {
         onContextRestored: () => {
           this.webglFailed = false;
           document.body.classList.remove('gusto-no-webgl');
-          if (this.assets && this.stage) this.stage.setAssets(this.assets);
+          if (this.stage) {
+            this.stage.initSlots(
+              this.payload.blends.length,
+              this.payload.blends.map((b) =>
+                b.displayMode === 'flat' ? 'flat' : 'pouch'
+              )
+            );
+            this.processedBlends.forEach((asset, idx) =>
+              this.stage?.setBlendAsset(idx, asset)
+            );
+          }
         },
       });
+      this.stage.initSlots(
+        this.payload.blends.length,
+        this.payload.blends.map((b) =>
+          b.displayMode === 'flat' ? 'flat' : 'pouch'
+        )
+      );
       if (this.stage.isSoftwareGl) {
         document.body.classList.add('sw-gl');
       }
@@ -331,41 +381,185 @@ class GustoExperienceController {
     document.body.classList.add('gusto-no-webgl');
     const activeBlend = this.payload.blends[this.activeIndex];
     const fallbackUrl =
-      this.assets?.blends[this.activeIndex]?.frontUrl || activeBlend?.imageUrl || '';
+      this.processedBlends.get(this.activeIndex)?.frontUrl ||
+      activeBlend?.imageUrl ||
+      '';
     if (this.heroFallbackImg && fallbackUrl) this.heroFallbackImg.src = fallbackUrl;
     if (this.insideFallbackImg && fallbackUrl) this.insideFallbackImg.src = fallbackUrl;
   }
 
-  private loadTextures() {
-    loadProcessedAssets(this.payload.blends, this.payload.ingredientsSheetUrl)
-      .then((res) => {
-        if (this.destroyed) return;
-        this.assets = res;
-        this.stage?.setAssets(res);
-        this.populateHeroBits(res.bitUrls);
-        this.populateStormPieces(res.bitUrls);
-        this.updatePouchImages(res);
-      })
-      .catch((err) => {
-        console.warn('Texture preparation warning:', err);
-      });
+  private enqueueTextureTask(
+    kind: 'blend' | 'range',
+    index: number,
+    priority: number
+  ) {
+    if (this.destroyed) return;
+    if (kind === 'blend' && (index < 0 || index >= this.payload.blends.length)) return;
+    if (kind === 'range' && (index < 0 || index >= this.rangeItems.length)) return;
+
+    const key = `${kind}:${index}`;
+    const existing = this.textureQueue.find(
+      (item) => item.kind === kind && item.index === index
+    );
+    if (existing) {
+      if (priority < existing.priority) {
+        existing.priority = priority;
+        this.textureQueue.sort((a, b) => a.priority - b.priority);
+      }
+      return;
+    }
+
+    if (this.queuedOrDoneKeys.has(key)) return;
+    this.queuedOrDoneKeys.add(key);
+    this.textureQueue.push({ kind, index, priority });
+    this.textureQueue.sort((a, b) => a.priority - b.priority);
+    this.pumpTextureQueue();
   }
 
-  private updatePouchImages(res: ProcessedAssets) {
-    res.blends.forEach((b, i) => {
-      const pk = this.pkImgs[i];
-      if (pk && b.frontUrl) pk.src = b.frontUrl;
-      const thumbImg = this.rangeEl?.querySelector<HTMLImageElement>(
-        `[data-builder-thumb="${i}"] .thumb-pack`
-      );
-      if (thumbImg && b.frontUrl) thumbImg.src = b.frontUrl;
-    });
-    const activeUrl = res.blends[this.activeIndex]?.frontUrl;
-    if (activeUrl) {
-      if (this.heroFallbackImg) this.heroFallbackImg.src = activeUrl;
-      if (this.insideFallbackImg) this.insideFallbackImg.src = activeUrl;
+  private prioritizeHeroWindow(centerIdx: number) {
+    const n = this.payload.blends.length;
+    if (n === 0) return;
+
+    this.enqueueTextureTask('blend', ((centerIdx % n) + n) % n, 0);
+    if (n > 1) {
+      this.enqueueTextureTask('blend', (((centerIdx + 1) % n) + n) % n, 1);
+      this.enqueueTextureTask('blend', (((centerIdx - 1) % n) + n) % n, 1);
     }
-    this.renderRangeSlots();
+    if (n > 3) {
+      this.enqueueTextureTask('blend', (((centerIdx + 2) % n) + n) % n, 2);
+      this.enqueueTextureTask('blend', (((centerIdx - 2) % n) + n) % n, 2);
+    }
+  }
+
+  private pumpTextureQueue() {
+    if (this.destroyed) return;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 820;
+    const maxConcurrency = isMobile ? 1 : 2;
+
+    while (
+      this.activeTextureWorkers < maxConcurrency &&
+      this.textureQueue.length > 0
+    ) {
+      const next = this.textureQueue.shift()!;
+      const source =
+        next.kind === 'blend'
+          ? this.payload.blends[next.index]
+          : this.rangeItems[next.index];
+      if (!source) continue;
+
+      this.activeTextureWorkers++;
+      loadSingleBlendAsset(source, { isMobile })
+        .then((res) => {
+          if (this.destroyed) return;
+          if (next.kind === 'blend') {
+            this.processedBlends.set(next.index, res);
+            this.stage?.setBlendAsset(next.index, res);
+            this.applyBlendAssetToDom(next.index, res);
+          } else {
+            this.processedRange.set(next.index, res);
+            this.applyRangeAssetToDom(next.index, res);
+          }
+        })
+        .catch((err) => {
+          console.warn(`Texture load warning (${next.kind} #${next.index}):`, err);
+        })
+        .finally(() => {
+          this.activeTextureWorkers--;
+          if (!this.destroyed && this.textureQueue.length > 0) {
+            requestAnimationFrame(() => this.pumpTextureQueue());
+          }
+        });
+    }
+  }
+
+  private applyBlendAssetToDom(index: number, asset: ProcessedBlendAsset) {
+    if (asset.displayMode === 'pouch') {
+      const pk = this.pkEls[index];
+      if (pk instanceof HTMLImageElement && asset.frontUrl) {
+        pk.src = asset.frontUrl;
+      }
+    }
+    if (index === this.activeIndex && asset.frontUrl) {
+      if (this.heroFallbackImg) this.heroFallbackImg.src = asset.frontUrl;
+      if (this.insideFallbackImg) this.insideFallbackImg.src = asset.frontUrl;
+    }
+  }
+
+  private applyRangeAssetToDom(index: number, asset: ProcessedBlendAsset) {
+    const thumbImg = this.rangeEl?.querySelector<HTMLImageElement>(
+      `[data-builder-thumb="${index}"] .thumb-pack`
+    );
+    if (thumbImg && asset.frontUrl) {
+      thumbImg.src = asset.frontUrl;
+    }
+    if (this.slots.some((s) => s === index)) {
+      this.renderRangeSlots();
+    }
+  }
+
+  private startProgressiveTexturePipeline() {
+    // 1. Load ingredient bits sprite for hero & inside storm
+    if (this.payload.ingredientsSheetUrl) {
+      loadIngredientBits(this.payload.ingredientsSheetUrl)
+        .then((urls) => {
+          if (this.destroyed) return;
+          this.bitUrls = urls;
+          this.populateHeroBits(urls);
+          this.populateStormPieces(urls);
+        })
+        .catch((err) => {
+          console.warn('Ingredient bits warning:', err);
+        });
+    }
+
+    // 2. Immediately load active hero pack + immediate neighbors only
+    this.prioritizeHeroWindow(this.activeIndex);
+
+    // 3. Defer remaining Shop & Range products until user scrolls near them (or designMode)
+    const queueRemainingBlends = () => {
+      for (let i = 0; i < this.payload.blends.length; i++) {
+        this.enqueueTextureTask('blend', i, 3);
+      }
+    };
+    const queueRangeItems = () => {
+      for (let i = 0; i < this.rangeItems.length; i++) {
+        this.enqueueTextureTask('range', i, 4);
+      }
+    };
+
+    if (this.payload.designMode || typeof IntersectionObserver === 'undefined') {
+      queueRemainingBlends();
+      queueRangeItems();
+      return;
+    }
+
+    if (this.shopEl && this.payload.blends.length > 0) {
+      const shopObs = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            queueRemainingBlends();
+            shopObs.disconnect();
+          }
+        },
+        { rootMargin: '450px 0px' }
+      );
+      shopObs.observe(this.shopEl);
+      this.observers.push(shopObs);
+    }
+
+    if (this.rangeEl && this.rangeItems.length > 0) {
+      const rangeObs = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            queueRangeItems();
+            rangeObs.disconnect();
+          }
+        },
+        { rootMargin: '450px 0px' }
+      );
+      rangeObs.observe(this.rangeEl);
+      this.observers.push(rangeObs);
+    }
   }
 
   private populateHeroBits(bitUrls: string[]) {
@@ -374,9 +568,9 @@ class GustoExperienceController {
     this.bitsContainer.innerHTML = '';
     this.heroBitImgs = [];
 
-    FLOATING_BITS.forEach((cfg, i) => {
+    FLOATING_BITS.forEach((cfg) => {
       if (isMobile && cfg.hideOnMobile) return;
-      const url = bitUrls[cfg.bitIndex];
+      const url = bitUrls[cfg.bitIndex % bitUrls.length];
       if (!url) return;
       const img = document.createElement('img');
       img.src = url;
@@ -434,7 +628,7 @@ class GustoExperienceController {
     const stormLayer = this.inFrontEl?.querySelector('.storm-layer');
     if (!stormLayer || bitUrls.length === 0) return;
     const activeBit = this.payload.blends[this.activeIndex]?.bitIndex ?? 0;
-    const seeds = createStormSeeds(activeBit, 20);
+    const seeds = createStormSeeds(activeBit, 20, bitUrls.length);
     stormLayer.innerHTML = '';
     this.stormImgs = [];
 
@@ -463,6 +657,7 @@ class GustoExperienceController {
       !this.payload.introEnabled ||
       this.payload.designMode ||
       this.reducedMotion ||
+      this.payload.blends.length === 0 ||
       skipParams;
 
     if (shouldSkip) {
@@ -544,7 +739,7 @@ class GustoExperienceController {
           const cy = h / 2;
           const maxR = Math.hypot(w, h) * 0.62;
           const baseColor =
-            this.payload.blends[this.payload.initialBlendIndex]?.color || '#9fb0e3';
+            this.payload.blends[this.activeIndex]?.color || '#9fb0e3';
 
           ctx.fillStyle = baseColor;
           ctx.fillRect(0, 0, w, h);
@@ -608,15 +803,15 @@ class GustoExperienceController {
     this.autoBtn?.classList.add('entered');
     this.startHeroBitsDrift();
 
-    if (immediate || this.reducedMotion) {
+    if (immediate || this.reducedMotion || this.payload.blends.length === 0) {
       this.anim.pos = this.activeIndex;
       this.anim.target = this.activeIndex;
       this.anim.slide = null;
     } else {
-      this.anim.pos = -2.6;
+      this.anim.pos = this.activeIndex - 2.6;
       this.anim.target = this.activeIndex;
       this.anim.slide = {
-        from: -2.6,
+        from: this.activeIndex - 2.6,
         to: this.activeIndex,
         start: performance.now(),
         dur: 1700,
@@ -744,24 +939,20 @@ class GustoExperienceController {
 
   private commitRecipeChange(newTarget: number, dir: 1 | -1, immediate = false) {
     const n = this.payload.blends.length;
+    if (n === 0) return;
     const idx = ((Math.round(newTarget) % n) + n) % n;
     const blend = this.payload.blends[idx];
     if (!blend || (this.activeIndex === idx && !immediate)) return;
 
     this.activeIndex = idx;
     this.heroEl?.setAttribute('data-active-blend', blend.id);
+    this.prioritizeHeroWindow(idx);
+    this.syncLiveCardClass();
 
-    // Sync Shop live card class
-    this.shopEl?.querySelectorAll<HTMLElement>('.card').forEach((card, cIdx) => {
-      card.classList.toggle('live', cIdx === idx);
-    });
-
-    // Sync WebGL fallback images
-    const frontUrl = this.assets?.blends[idx]?.frontUrl || blend.imageUrl;
+    const frontUrl = this.processedBlends.get(idx)?.frontUrl || blend.imageUrl;
     if (this.heroFallbackImg && frontUrl) this.heroFallbackImg.src = frontUrl;
     if (this.insideFallbackImg && frontUrl) this.insideFallbackImg.src = frontUrl;
 
-    // Update Inside Step 4 text if currently on Step 4
     if (this.insideStep === 3) {
       this.updateInsideStepUI(3, blend.name, false);
     }
@@ -791,11 +982,13 @@ class GustoExperienceController {
   }
 
   goToSlot(newTarget: number, customDur?: number) {
+    if (this.payload.blends.length <= 1) return;
     this.anim.lastInteraction = performance.now();
     const rounded = Math.round(newTarget);
     const dist = Math.abs(rounded - this.anim.pos);
     const dir: 1 | -1 = rounded >= this.anim.pos ? 1 : -1;
     this.anim.target = rounded;
+    this.prioritizeHeroWindow(rounded);
 
     if (this.reducedMotion) {
       this.anim.pos = rounded;
@@ -828,11 +1021,13 @@ class GustoExperienceController {
   }
 
   private bindHeroControls() {
+    const canCarousel = this.payload.blends.length > 1;
     this.addSectionListener(this.playBtn, 'click', () => {
-      this.goToSlot(this.anim.target + 1);
+      if (canCarousel) this.goToSlot(this.anim.target + 1);
     });
 
     this.addSectionListener(this.autoBtn, 'click', () => {
+      if (!canCarousel) return;
       this.anim.lastInteraction = performance.now();
       this.autoplay = !this.autoplay;
       this.updateAutoplayBtn();
@@ -840,9 +1035,8 @@ class GustoExperienceController {
 
     document.fonts?.ready.then(() => this.updateTitleSize());
 
-    // Pointer drag, flick & raycast click on .arc-hit
     const hitEl = this.arcHitEl;
-    if (!hitEl) return;
+    if (!hitEl || !canCarousel) return;
 
     let pointerId: number | null = null;
     let startX = 0;
@@ -959,7 +1153,7 @@ class GustoExperienceController {
   private updateInsideStepUI(stepIdx: number, blendName: string, stepChanged: boolean) {
     const lines =
       stepIdx === 3
-        ? blendName.split(' ')
+        ? (blendName ? blendName.split(' ') : ['DEINE SORTE'])
         : INSIDE_STEP_COPY[stepIdx]?.lines ?? INSIDE_STEP_COPY[0].lines;
     const caption =
       INSIDE_STEP_COPY[stepIdx]?.caption ?? INSIDE_STEP_COPY[0].caption;
@@ -1095,7 +1289,7 @@ class GustoExperienceController {
         if (idx === this.activeIndex) {
           this.anim.poke = { active: true, start: performance.now() };
         } else if (!this.reducedMotion) {
-          this.pkImgs[idx]?.animate(
+          this.pkEls[idx]?.animate(
             [
               { transform: 'translateX(-50%) translateZ(30px) scale(1, 1)' },
               { offset: 0.3, transform: 'translateX(-50%) translateZ(30px) scale(1.06, 0.93)' },
@@ -1111,17 +1305,23 @@ class GustoExperienceController {
       this.addSectionListener(addBtn, 'click', (async (e: Event) => {
         e.stopPropagation();
         const blend = this.payload.blends[idx];
-        if (!blend || !blend.productLinked || !blend.variantId || !blend.available || !addBtn || addBtn.disabled) {
+        if (
+          !blend ||
+          !blend.productLinked ||
+          !blend.variantId ||
+          !blend.available ||
+          !addBtn ||
+          addBtn.disabled
+        ) {
           return;
         }
         if (errorBox) errorBox.hidden = true;
         addBtn.disabled = true;
 
         try {
-          // Real Shopify confirmation BEFORE running flyToCart or bumping badge
           await window.GustoTheme!.addToCart([{ id: blend.variantId, quantity: 1 }]);
-          const srcEl = this.pkImgs[idx] || addBtn;
-          const imgUrl = this.assets?.blends[idx]?.frontUrl || blend.imageUrl;
+          const srcEl = this.pkEls[idx] || addBtn;
+          const imgUrl = this.processedBlends.get(idx)?.frontUrl || blend.imageUrl;
           flyPacksToCart(
             [{ sourceEl: srcEl, imageUrl: imgUrl, delayMs: 0 }],
             this.basketEl,
@@ -1146,26 +1346,23 @@ class GustoExperienceController {
 
   private renderRangeSlots() {
     if (!this.rangeEl) return;
+    const items = this.rangeItems;
     const glow = this.rangeEl.querySelector<HTMLElement>('.range-glow');
     const buyBtn = document.getElementById('buy') as HTMLButtonElement | null;
 
-    this.slots.forEach((blendIdx, slotIdx) => {
+    this.slots.forEach((itemIdx, slotIdx) => {
       const box = this.rangeEl!.querySelector<HTMLElement>(`[data-range-slot="${slotIdx}"]`);
       if (!box) return;
-      const blend = blendIdx !== null ? this.payload.blends[blendIdx] : null;
-      const imgUrl = blend
-        ? this.assets?.blends[blendIdx!]?.frontUrl || blend.imageUrl
+      const item = itemIdx !== null ? items[itemIdx] : null;
+      const imgUrl = item
+        ? this.processedRange.get(itemIdx!)?.frontUrl || item.imageUrl
         : '';
 
-      if (blend) {
+      if (item) {
         box.innerHTML = `
-          ${
-            imgUrl
-              ? `<img src="${imgUrl}" alt="${blend.name}" class="slot-pack">`
-              : ''
-          }
+          ${imgUrl ? `<img src="${imgUrl}" alt="${item.name}" class="slot-pack">` : ''}
           <button type="button" class="slot-btn filled" data-remove-slot="${slotIdx}" aria-label="${
-          blend.name
+          item.name
         } entfernen">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>`;
@@ -1176,8 +1373,7 @@ class GustoExperienceController {
       }
     });
 
-    // Update thumb counts
-    this.payload.blends.forEach((_, idx) => {
+    items.forEach((_, idx) => {
       const btn = this.rangeEl!.querySelector<HTMLElement>(`[data-builder-thumb="${idx}"]`);
       const badge = btn?.querySelector<HTMLElement>('.thumb-count');
       if (!badge) return;
@@ -1190,19 +1386,17 @@ class GustoExperienceController {
       }
     });
 
-    // Compute real price sum of selected Shopify variants
-    const chosenBlends = this.slots
+    const chosenItems = this.slots
       .filter((s): s is number => s !== null)
-      .map((i) => this.payload.blends[i])
+      .map((i) => items[i])
       .filter(Boolean);
 
-    const remaining = 3 - chosenBlends.length;
+    const remaining = 3 - chosenItems.length;
     const allValidShopify =
-      chosenBlends.length === 3 &&
-      chosenBlends.every((b) => b.productLinked && b.variantId && b.available);
+      chosenItems.length === 3 &&
+      chosenItems.every((b) => b.productLinked && b.variantId && b.available);
 
-    // Always show the real sum of selected Shopify variants (verified discounts apply natively in Shopify cart/checkout)
-    const sumCents = chosenBlends.reduce((acc, b) => acc + (b.priceCents || 0), 0);
+    const sumCents = chosenItems.reduce((acc, b) => acc + (b.priceCents || 0), 0);
     const formattedPrice = window.GustoTheme
       ? window.GustoTheme.formatMoney(sumCents)
       : '';
@@ -1224,8 +1418,8 @@ class GustoExperienceController {
       }
     }
 
-    if (glow && chosenBlends.length > 0) {
-      const last = chosenBlends[chosenBlends.length - 1];
+    if (glow && chosenItems.length > 0) {
+      const last = chosenItems[chosenItems.length - 1];
       const rgba = `${mixHex(last.color, last.color, 0)}b8`;
       glow.style.setProperty('--g', rgba);
       glow.classList.remove('pulse');
@@ -1239,6 +1433,7 @@ class GustoExperienceController {
     const head = this.rangeEl.querySelector('.range-head');
     const errorBox = this.rangeEl.querySelector<HTMLElement>('[data-range-error]');
     const buyBtn = document.getElementById('buy') as HTMLButtonElement | null;
+    const items = this.rangeItems;
 
     if (this.reducedMotion || this.payload.designMode) {
       head?.classList.add('revealed');
@@ -1248,14 +1443,10 @@ class GustoExperienceController {
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         head?.classList.add('revealed');
-        if (!this.rangeAutoFilled && !this.rangeTouched) {
+        if (!this.rangeAutoFilled && !this.rangeTouched && items.length > 0) {
           this.rangeAutoFilled = true;
-          const n = this.payload.blends.length;
-          const picks = [
-            this.activeIndex,
-            (this.activeIndex + 1) % n,
-            (this.activeIndex + 2) % n,
-          ];
+          const n = items.length;
+          const picks = [0, 1 % n, 2 % n];
           if (this.reducedMotion || this.payload.designMode) {
             this.slots = picks;
             this.renderRangeSlots();
@@ -1288,21 +1479,25 @@ class GustoExperienceController {
 
       const thumb = target.closest<HTMLElement>('[data-builder-thumb]');
       if (thumb) {
+        const thumbIdx = Number(thumb.dataset.builderThumb || 0);
+        if (thumbIdx < 0 || thumbIdx >= items.length) return;
         this.rangeTouched = true;
         const emptyIdx = this.slots.findIndex((s) => s === null);
         if (emptyIdx === -1) return;
-        this.slots[emptyIdx] = Number(thumb.dataset.builderThumb || 0);
+        this.slots[emptyIdx] = thumbIdx;
         this.renderRangeSlots();
         return;
       }
 
       if (target.closest('#buy') && buyBtn && !buyBtn.disabled && !this.rangeSubmitting) {
-        const pickedIndices = this.slots.filter((s): s is number => s !== null);
+        const pickedIndices = this.slots.filter(
+          (s): s is number => s !== null && s >= 0 && s < items.length
+        );
         if (pickedIndices.length !== 3) return;
         if (errorBox) errorBox.hidden = true;
 
         const selections: BundleSlotSelection[] = pickedIndices.map((i) => {
-          const b = this.payload.blends[i];
+          const b = items[i];
           return {
             variantId: b.variantId || 0,
             title: b.name,
@@ -1316,16 +1511,15 @@ class GustoExperienceController {
         buyBtn.innerHTML = '<span>Wird hinzugefügt...</span>';
 
         try {
-          const items = aggregateBundleItems(selections, '3er-Pack');
-          await window.GustoTheme!.addToCart(items);
+          const cartItems = aggregateBundleItems(selections, '3er-Pack');
+          await window.GustoTheme!.addToCart(cartItems);
 
           const slotImgs = pickedIndices.map((bIdx, i) => ({
             sourceEl:
               this.rangeEl!.querySelector<HTMLElement>(
                 `[data-range-slot="${i}"] .slot-pack`
               ) || buyBtn,
-            imageUrl:
-              this.assets?.blends[bIdx]?.frontUrl || this.payload.blends[bIdx].imageUrl,
+            imageUrl: this.processedRange.get(bIdx)?.frontUrl || items[bIdx].imageUrl,
             delayMs: i * 120,
           }));
 
@@ -1427,7 +1621,7 @@ class GustoExperienceController {
     this.addWinListener('pointerdown', handBack, { passive: true });
     this.addWinListener('keydown', (e) => {
       handBack();
-      if (!this.anim.entered || this.modalOpen) return;
+      if (!this.anim.entered || this.modalOpen || this.payload.blends.length <= 1) return;
       const heroRect = this.heroEl?.getBoundingClientRect();
       if (!heroRect || heroRect.bottom < window.innerHeight * 0.5) return;
       if (e.key === 'ArrowRight') {
@@ -1456,8 +1650,8 @@ class GustoExperienceController {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const mobile = vw < 820;
+      const nBlends = this.payload.blends.length;
 
-      // Pause background work when tab is hidden
       if (document.visibilityState === 'hidden') {
         this.frameHandle = this.stage
           ? this.stage.afterDraw(frame)
@@ -1465,8 +1659,8 @@ class GustoExperienceController {
         return;
       }
 
-      // 1. Autoplay
       if (
+        nBlends > 1 &&
         this.anim.entered &&
         this.autoplay &&
         !this.anim.dragging &&
@@ -1481,7 +1675,6 @@ class GustoExperienceController {
         }
       }
 
-      // 2. Hero slide
       if (this.anim.slide) {
         const rawT = clamp((now - this.anim.slide.start) / this.anim.slide.dur, 0, 1);
         const eased = this.anim.slide.entrance ? entranceEase(rawT) : glideEase(rawT);
@@ -1499,7 +1692,6 @@ class GustoExperienceController {
         }
       }
 
-      // 3. Radial color reveal
       const heroHeight = this.heroEl?.offsetHeight || vh;
       const uHero = mobile
         ? Math.min(vw / 560, heroHeight / 980)
@@ -1535,7 +1727,6 @@ class GustoExperienceController {
         }
       }
 
-      // 4. Inside pinned story & storm
       let q = 0;
       let insideTop = vh * 2;
       let shopTop = vh * 4;
@@ -1608,9 +1799,9 @@ class GustoExperienceController {
           this.inFrontContentEl.style.opacity = String(1 - clamp(4 * q, 0, 1));
         }
 
-        if (this.stormImgs.length > 0) {
+        if (this.stormImgs.length > 0 && this.bitUrls.length > 0) {
           const activeBit = this.payload.blends[this.activeIndex]?.bitIndex ?? 0;
-          const seeds = createStormSeeds(activeBit, this.stormImgs.length);
+          const seeds = createStormSeeds(activeBit, this.stormImgs.length, this.bitUrls.length);
           for (let i = 0; i < this.stormImgs.length; i++) {
             const el = this.stormImgs[i];
             if (this.reducedMotion || q <= 0 || q >= 1) {
@@ -1636,7 +1827,6 @@ class GustoExperienceController {
         shopTop = this.shopEl.getBoundingClientRect().top;
       }
 
-      // 5. Nav section & tone
       if (this.navEl) {
         const thresholdY = vh * 0.35;
         let nextSection = 'flavors';
@@ -1665,157 +1855,171 @@ class GustoExperienceController {
         }
       }
 
-      // 6. 3D Stage update (if WebGL active)
       if (this.stage && !this.webglFailed) {
-        const jT = Math.round(this.anim.target);
-        const stateA = computeArcPackState(
-          jT - this.anim.pos,
-          cx,
-          cy,
-          uHero,
-          spreadX,
-          now,
-          jT,
-          this.reducedMotion
-        );
-
-        let stateB: PackState = { ...stateA };
-        if (this.inBarEl) {
-          const br = this.inBarEl.getBoundingClientRect();
-          const bobY = this.reducedMotion ? 0 : Math.sin((now / 2600) * Math.PI * 2) * 6;
-          const stormRot = this.reducedMotion ? 0 : 720 * q;
-          stateB = {
-            x: br.left + br.width / 2,
-            y: br.top + br.height / 2 + bobY,
-            h: br.height,
-            rz: 14,
-            ry: this.anim.flip.currentAngle + stormRot,
+        if (nBlends === 0) {
+          this.stage.updateFrame([], -1, {
+            x: 0,
+            y: 0,
+            h: 0,
+            rz: 0,
+            ry: 0,
             rx: 0,
             z: 0,
-            op: 1,
+            op: 0,
             sx: 1,
             sy: 1,
-            shadow: 1,
-          };
-        }
+            shadow: 0,
+          });
+        } else {
+          const jT = Math.round(this.anim.target);
+          const stateA = computeArcPackState(
+            jT - this.anim.pos,
+            cx,
+            cy,
+            uHero,
+            spreadX,
+            now,
+            jT,
+            this.reducedMotion
+          );
 
-        let stateC: PackState = { ...stateB };
-        const livePk = this.pkImgs[this.activeIndex];
-        if (livePk) {
-          const pr = livePk.getBoundingClientRect();
-          const nearestTurn = Math.round(stateB.ry / 360) * 360;
-          const tiltOnLive = this.anim.cardHover.idx === this.activeIndex;
-          const tx = tiltOnLive ? this.anim.cardHover.tx : 0;
-          const ty = tiltOnLive ? this.anim.cardHover.ty : 0;
-
-          let sx = 1;
-          let sy = 1;
-          if (this.anim.poke.active) {
-            const pt = clamp((now - this.anim.poke.start) / 500, 0, 1);
-            if (pt < 0.3) {
-              const k = pt / 0.3;
-              sx = lerp(1, 1.06, k);
-              sy = lerp(1, 0.93, k);
-            } else if (pt < 0.6) {
-              const k = (pt - 0.3) / 0.3;
-              sx = lerp(1.06, 0.97, k);
-              sy = lerp(0.93, 1.04, k);
-            } else {
-              const k = (pt - 0.6) / 0.4;
-              sx = lerp(0.97, 1, k);
-              sy = lerp(1.04, 1, k);
-            }
-            if (pt >= 1) this.anim.poke.active = false;
+          let stateB: PackState = { ...stateA };
+          if (this.inBarEl) {
+            const br = this.inBarEl.getBoundingClientRect();
+            const bobY = this.reducedMotion ? 0 : Math.sin((now / 2600) * Math.PI * 2) * 6;
+            const stormRot = this.reducedMotion ? 0 : 720 * q;
+            stateB = {
+              x: br.left + br.width / 2,
+              y: br.top + br.height / 2 + bobY,
+              h: br.height,
+              rz: 14,
+              ry: this.anim.flip.currentAngle + stormRot,
+              rx: 0,
+              z: 0,
+              op: 1,
+              sx: 1,
+              sy: 1,
+              shadow: 1,
+            };
           }
 
-          stateC = {
-            x: pr.left + pr.width / 2,
-            y: pr.top + pr.height / 2,
-            h: pr.height,
-            rz: 0,
-            ry: nearestTurn + tx * 14,
-            rx: -ty * 14,
-            z: 30,
-            op: 1,
-            sx,
-            sy,
-            shadow: 0.7,
-          };
-        }
+          let stateC: PackState = { ...stateB };
+          const livePk = this.pkEls[this.activeIndex];
+          if (livePk) {
+            const pr = livePk.getBoundingClientRect();
+            const nearestTurn = Math.round(stateB.ry / 360) * 360;
+            const tiltOnLive = this.anim.cardHover.idx === this.activeIndex;
+            const tx = tiltOnLive ? this.anim.cardHover.tx : 0;
+            const ty = tiltOnLive ? this.anim.cardHover.ty : 0;
 
-        // If #inside or #shop is hidden in Theme Editor, keep traveller safely anchored
-        if (!this.insideEl && !this.shopEl) {
-          // Stay at stateA
-          const baseJ = Math.floor(this.anim.pos);
-          const nBlends = this.payload.blends.length;
-          const poolStates = [];
-          for (let j = baseJ - 5; j <= baseJ + 5; j++) {
-            if (j === jT) continue;
-            poolStates.push({
-              recipeIndex: ((j % nBlends) + nBlends) % nBlends,
-              deltaK: j - jT,
-              state: computeArcPackState(
-                j - this.anim.pos,
+            let sx = 1;
+            let sy = 1;
+            if (this.anim.poke.active) {
+              const pt = clamp((now - this.anim.poke.start) / 500, 0, 1);
+              if (pt < 0.3) {
+                const k = pt / 0.3;
+                sx = lerp(1, 1.06, k);
+                sy = lerp(1, 0.93, k);
+              } else if (pt < 0.6) {
+                const k = (pt - 0.3) / 0.3;
+                sx = lerp(1.06, 0.97, k);
+                sy = lerp(0.93, 1.04, k);
+              } else {
+                const k = (pt - 0.6) / 0.4;
+                sx = lerp(0.97, 1, k);
+                sy = lerp(1.04, 1, k);
+              }
+              if (pt >= 1) this.anim.poke.active = false;
+            }
+
+            stateC = {
+              x: pr.left + pr.width / 2,
+              y: pr.top + pr.height / 2,
+              h: pr.height,
+              rz: 0,
+              ry: nearestTurn + tx * 14,
+              rx: -ty * 14,
+              z: 30,
+              op: 1,
+              sx,
+              sy,
+              shadow: 0.7,
+            };
+          }
+
+          const arcSlots = getHeroArcPoolSlots(
+            this.anim.pos,
+            this.anim.target,
+            nBlends,
+            { isEntrance: Boolean(this.anim.slide?.entrance) }
+          );
+
+          if (!this.insideEl && !this.shopEl) {
+            const poolStates = arcSlots.map((slot) => {
+              const st = computeArcPackState(
+                slot.j - this.anim.pos,
                 cx,
                 cy,
                 uHero,
                 spreadX,
                 now,
-                j,
+                slot.j,
                 this.reducedMotion
-              ),
+              );
+              st.op *= slot.edgeOpacity;
+              return {
+                recipeIndex: slot.recipeIndex,
+                deltaK: slot.deltaK,
+                state: st,
+              };
             });
-          }
-          this.stage.updateFrame(poolStates, this.activeIndex, stateA);
-        } else {
-          const { state: travellerState, p1, p3 } = computeTravellerState(
-            stateA,
-            stateB,
-            stateC,
-            this.insideEl ? insideTop : shopTop,
-            this.shopEl ? shopTop : vh * 4,
-            vh
-          );
-
-          if (
-            mobile &&
-            p3 > 0 &&
-            !this.anim.mobileCardsCentered &&
-            this.cardsStripEl &&
-            livePk
-          ) {
-            this.anim.mobileCardsCentered = true;
-            livePk.closest('.card')?.scrollIntoView({
-              behavior: this.reducedMotion ? 'auto' : 'smooth',
-              inline: 'center',
-              block: 'nearest',
-            });
-          }
-
-          const baseJ = Math.floor(this.anim.pos);
-          const otherHeroFade = 1 - clamp(1.6 * p1, 0, 1);
-          const nBlends = this.payload.blends.length;
-          const poolStates = [];
-          for (let j = baseJ - 5; j <= baseJ + 5; j++) {
-            if (j === jT) continue;
-            const st = computeArcPackState(
-              j - this.anim.pos,
-              cx,
-              cy,
-              uHero,
-              spreadX,
-              now,
-              j,
-              this.reducedMotion
+            this.stage.updateFrame(poolStates, this.activeIndex, stateA);
+          } else {
+            const { state: travellerState, p1, p3 } = computeTravellerState(
+              stateA,
+              stateB,
+              stateC,
+              this.insideEl ? insideTop : shopTop,
+              this.shopEl ? shopTop : vh * 4,
+              vh
             );
-            st.op *= otherHeroFade;
-            poolStates.push({
-              recipeIndex: ((j % nBlends) + nBlends) % nBlends,
-              deltaK: j - jT,
-              state: st,
+
+            if (
+              mobile &&
+              p3 > 0 &&
+              !this.anim.mobileCardsCentered &&
+              this.cardsStripEl &&
+              livePk
+            ) {
+              this.anim.mobileCardsCentered = true;
+              livePk.closest('.card')?.scrollIntoView({
+                behavior: this.reducedMotion ? 'auto' : 'smooth',
+                inline: 'center',
+                block: 'nearest',
+              });
+            }
+
+            const otherHeroFade = 1 - clamp(1.6 * p1, 0, 1);
+            const poolStates = arcSlots.map((slot) => {
+              const st = computeArcPackState(
+                slot.j - this.anim.pos,
+                cx,
+                cy,
+                uHero,
+                spreadX,
+                now,
+                slot.j,
+                this.reducedMotion
+              );
+              st.op *= slot.edgeOpacity * otherHeroFade;
+              return {
+                recipeIndex: slot.recipeIndex,
+                deltaK: slot.deltaK,
+                state: st,
+              };
             });
+            this.stage.updateFrame(poolStates, this.activeIndex, travellerState);
           }
-          this.stage.updateFrame(poolStates, this.activeIndex, travellerState);
         }
       }
 
@@ -1843,6 +2047,8 @@ class GustoExperienceController {
     this.runningAnims = [];
     this.cleanups.forEach((fn) => fn());
     this.cleanups = [];
+    this.textureQueue = [];
+    this.queuedOrDoneKeys.clear();
     this.stage?.dispose();
     this.stage = null;
     document.body.classList.remove('locked', 'dragging');
@@ -1872,7 +2078,6 @@ function bootExperience() {
 
   try {
     const payload = JSON.parse(dataEl.textContent || '{}') as ExperiencePayload;
-    if (!payload.blends || payload.blends.length === 0) return;
     activeController = new GustoExperienceController(payload);
     activeController.init();
   } catch (err) {
@@ -1886,7 +2091,6 @@ if (document.readyState === 'loading') {
   bootExperience();
 }
 
-// Shopify Theme Editor Lifecycle Handlers scoped strictly to affected sections
 document.addEventListener('shopify:section:unload', (e) => {
   const target = e.target as HTMLElement | null;
   if (isHeroSectionElement(target)) {

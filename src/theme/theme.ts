@@ -574,16 +574,37 @@ class GustoStorefrontController {
 
     try {
       const limit = 24;
-      const url = shopifyRoute(
+      const primaryUrl = shopifyRoute(
         `collections/${encodeURIComponent(handle)}/products.json?limit=${limit}&page=${page}`,
         this.config.root
       );
-      const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+      let resp = await fetch(primaryUrl, { headers: { Accept: 'application/json' } });
+
+      // Some stores do not have an explicit "all" collection handle; /products.json lists the whole catalog
+      if (!resp.ok && handle === 'all') {
+        const fallbackUrl = shopifyRoute(
+          `products.json?limit=${limit}&page=${page}`,
+          this.config.root
+        );
+        resp = await fetch(fallbackUrl, { headers: { Accept: 'application/json' } });
+      }
+
       if (!resp.ok) throw new Error(`Status ${resp.status}`);
       const data = (await resp.json()) as { products?: CatalogProductJson[] };
       const list = Array.isArray(data.products) ? data.products : [];
-      this.catalogItems = append ? [...this.catalogItems, ...list] : list;
-      this.catalogHasMore = list.length === limit;
+
+      if (append) {
+        const seen = new Set(this.catalogItems.map((p) => p.id));
+        const fresh = list.filter((p) => !seen.has(p.id));
+        this.catalogItems = [...this.catalogItems, ...fresh];
+      } else {
+        this.catalogItems = list;
+      }
+
+      const col = this.catalogCollections.find((c) => c.handle === handle);
+      const total = col?.productsCount || 0;
+      this.catalogHasMore =
+        list.length === limit && (total === 0 || this.catalogItems.length < total);
     } catch {
       this.catalogError = 'Produkte konnten nicht geladen werden. Bitte erneut versuchen.';
     } finally {
@@ -673,7 +694,12 @@ class GustoStorefrontController {
     }
 
     if (loadMoreBtn) {
-      loadMoreBtn.hidden = isSearching || !this.catalogHasMore || this.catalogLoading;
+      const showLoadMore = !isSearching && (this.catalogHasMore || (this.catalogLoading && this.catalogItems.length > 0));
+      loadMoreBtn.hidden = !showLoadMore;
+      loadMoreBtn.disabled = this.catalogLoading;
+      loadMoreBtn.textContent = this.catalogLoading
+        ? 'Lade weitere Produkte...'
+        : 'Mehr Produkte laden';
     }
 
     if (this.catalogLoading && (!isSearching ? this.catalogItems.length === 0 : true)) {

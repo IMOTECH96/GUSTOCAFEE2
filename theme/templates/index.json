@@ -3,7 +3,7 @@
     "hero": {
       "type": "gusto-hero",
       "settings": {
-        "initial_blend_index": "1",
+        "initial_blend_position": 1,
         "enable_intro": true,
         "autoplay_default": true
       }

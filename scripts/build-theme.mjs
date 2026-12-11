@@ -27,11 +27,6 @@ const FONT_COPIES = [
 ];
 
 const IMAGE_COPIES = [
-  ['src/assets/images/borbone_rossa_real_1796327018496.jpg', 'gusto-pouch-rossa.jpg'],
-  ['src/assets/images/borbone_blu_real_1796327019644.jpg', 'gusto-pouch-blu.jpg'],
-  ['src/assets/images/borbone_crema_superiore_1796327019094.jpg', 'gusto-pouch-superiore.jpg'],
-  ['src/assets/images/borbone_arabica_real_1796327019074.jpg', 'gusto-pouch-arabica.jpg'],
-  ['src/assets/images/borbone_crema_classica_1796327020970.jpg', 'gusto-pouch-classica.jpg'],
   ['src/assets/images/coffee_beans_sheet_1796557965297.jpg', 'gusto-beans-sheet.jpg'],
 ];
 
@@ -287,6 +282,9 @@ function validateTheme() {
     const text = fs.readFileSync(file, 'utf8');
     if (text.includes('4 260812 400')) {
       errors.push(`Theme file ${rel} unexpectedly contains synthetic mock barcode`);
+    }
+    if (text.includes('gusto-pouch-') || /blend_[1-5]_(product|title|color|front_image)/.test(text)) {
+      errors.push(`Theme file ${rel} unexpectedly references removed static 5-slot/Borbone keys`);
     }
   }
 

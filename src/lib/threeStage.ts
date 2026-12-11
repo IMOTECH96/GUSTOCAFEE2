@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { POUCH_ASPECT, ProcessedAssets } from './assetProcessor';
+import {
+  BlendDisplayMode,
+  POUCH_ASPECT,
+  ProcessedAssets,
+  ProcessedBlendAsset,
+} from './assetProcessor';
 import { PackState, clamp } from './math';
 import { computePouchZ } from './packGeometry';
 
@@ -14,6 +19,7 @@ interface PackMeshBundle {
   backMesh: THREE.Mesh;
   recipeIndex: number;
   slotDeltaK: number;
+  mode: BlendDisplayMode;
 }
 
 function detectSoftwareGl(): boolean {
@@ -31,6 +37,19 @@ function detectSoftwareGl(): boolean {
   }
 }
 
+function reverseWinding(geo: THREE.PlaneGeometry) {
+  const index = geo.getIndex();
+  if (index) {
+    const arr = index.array as Uint16Array | Uint32Array;
+    for (let i = 0; i < arr.length; i += 3) {
+      const tmp = arr[i + 1];
+      arr[i + 1] = arr[i + 2];
+      arr[i + 2] = tmp;
+    }
+    index.needsUpdate = true;
+  }
+}
+
 function buildPouchGeometries(): {
   frontGeo: THREE.PlaneGeometry;
   backGeo: THREE.PlaneGeometry;
@@ -44,8 +63,7 @@ function buildPouchGeometries(): {
   for (let i = 0; i < fPos.count; i++) {
     const u = fUv.getX(i);
     const v = fUv.getY(i);
-    const z = computePouchZ(u, v);
-    fPos.setZ(i, z);
+    fPos.setZ(i, computePouchZ(u, v));
   }
   frontGeo.computeVertexNormals();
 
@@ -56,22 +74,35 @@ function buildPouchGeometries(): {
   for (let i = 0; i < bPos.count; i++) {
     const u = bUv.getX(i);
     const v = bUv.getY(i);
-    const z = computePouchZ(u, v);
-    bPos.setZ(i, -z);
+    bPos.setZ(i, -computePouchZ(u, v));
     bUv.setX(i, 1 - u);
   }
 
-  // Reverse triangle winding so back surface faces outward (-Z)
-  const index = backGeo.getIndex();
-  if (index) {
-    const arr = index.array as Uint16Array | Uint32Array;
-    for (let i = 0; i < arr.length; i += 3) {
-      const tmp = arr[i + 1];
-      arr[i + 1] = arr[i + 2];
-      arr[i + 2] = tmp;
-    }
-    index.needsUpdate = true;
+  reverseWinding(backGeo);
+  backGeo.computeVertexNormals();
+
+  return { frontGeo, backGeo };
+}
+
+function buildFlatGeometries(): {
+  frontGeo: THREE.PlaneGeometry;
+  backGeo: THREE.PlaneGeometry;
+} {
+  const frontGeo = new THREE.PlaneGeometry(1, POUCH_ASPECT, 1, 1);
+  const fPos = frontGeo.attributes.position;
+  for (let i = 0; i < fPos.count; i++) {
+    fPos.setZ(i, 0.006);
   }
+  frontGeo.computeVertexNormals();
+
+  const backGeo = new THREE.PlaneGeometry(1, POUCH_ASPECT, 1, 1);
+  const bPos = backGeo.attributes.position;
+  const bUv = backGeo.attributes.uv;
+  for (let i = 0; i < bPos.count; i++) {
+    bPos.setZ(i, -0.006);
+    bUv.setX(i, 1 - bUv.getX(i));
+  }
+  reverseWinding(backGeo);
   backGeo.computeVertexNormals();
 
   return { frontGeo, backGeo };
@@ -93,6 +124,18 @@ function buildShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function buildPlaceholderTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = Math.round(128 * POUCH_ASPECT);
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.fillRect(10, 10, c.width - 20, c.height - 20);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export class ThreePackStage {
   readonly canvas: HTMLCanvasElement;
   readonly isSoftwareGl: boolean;
@@ -100,12 +143,16 @@ export class ThreePackStage {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private envRT: THREE.WebGLRenderTarget;
-  private frontGeo: THREE.PlaneGeometry;
-  private backGeo: THREE.PlaneGeometry;
+  private pouchFrontGeo: THREE.PlaneGeometry;
+  private pouchBackGeo: THREE.PlaneGeometry;
+  private flatFrontGeo: THREE.PlaneGeometry;
+  private flatBackGeo: THREE.PlaneGeometry;
   private shadowGeo: THREE.PlaneGeometry;
   private shadowTex: THREE.CanvasTexture;
-  private frontTextures: THREE.CanvasTexture[] = [];
-  private backTextures: THREE.CanvasTexture[] = [];
+  private fallbackTex: THREE.CanvasTexture;
+  private frontTextures: Array<THREE.CanvasTexture | null> = [];
+  private backTextures: Array<THREE.CanvasTexture | null> = [];
+  private displayModes: BlendDisplayMode[] = [];
   private pool: PackMeshBundle[] = [];
   private traveller: PackMeshBundle;
   private raycaster = new THREE.Raycaster();
@@ -159,13 +206,19 @@ export class ThreePackStage {
     key.position.set(-0.6, 0.9, 1.4);
     this.scene.add(amb, key);
 
-    const { frontGeo, backGeo } = buildPouchGeometries();
-    this.frontGeo = frontGeo;
-    this.backGeo = backGeo;
+    const pouchGeos = buildPouchGeometries();
+    this.pouchFrontGeo = pouchGeos.frontGeo;
+    this.pouchBackGeo = pouchGeos.backGeo;
+
+    const flatGeos = buildFlatGeometries();
+    this.flatFrontGeo = flatGeos.frontGeo;
+    this.flatBackGeo = flatGeos.backGeo;
+
     this.shadowGeo = new THREE.PlaneGeometry(1.25, 1.04 * POUCH_ASPECT);
     this.shadowTex = buildShadowTexture();
+    this.fallbackTex = buildPlaceholderTexture();
 
-    // 11 pool packs + 1 dedicated traveller pack
+    // Up to 11 arc pool packs + 1 dedicated traveller pack
     for (let i = 0; i < 11; i++) {
       const b = this.createBundle();
       this.pool.push(b);
@@ -197,8 +250,8 @@ export class ThreePackStage {
       envMapIntensity: 0.22,
     });
 
-    const frontMesh = new THREE.Mesh(this.frontGeo, frontMat);
-    const backMesh = new THREE.Mesh(this.backGeo, backMat);
+    const frontMesh = new THREE.Mesh(this.pouchFrontGeo, frontMat);
+    const backMesh = new THREE.Mesh(this.pouchBackGeo, backMat);
     const group = new THREE.Group();
     group.rotation.order = 'ZYX';
     group.add(frontMesh, backMesh);
@@ -224,27 +277,55 @@ export class ThreePackStage {
       backMesh,
       recipeIndex: 0,
       slotDeltaK: 0,
+      mode: 'pouch',
     };
   }
 
-  setAssets(assets: ProcessedAssets) {
+  initSlots(count: number, modes: BlendDisplayMode[] = []) {
+    this.frontTextures.forEach((t) => t?.dispose());
+    this.backTextures.forEach((t) => t?.dispose());
+    this.frontTextures = Array.from({ length: count }, () => null);
+    this.backTextures = Array.from({ length: count }, () => null);
+    this.displayModes = Array.from({ length: count }, (_, i) =>
+      modes[i] === 'flat' ? 'flat' : 'pouch'
+    );
+  }
+
+  setBlendAsset(index: number, asset: ProcessedBlendAsset) {
+    if (this.disposed || index < 0) return;
+    if (index >= this.frontTextures.length) {
+      const prevLen = this.frontTextures.length;
+      for (let i = prevLen; i <= index; i++) {
+        this.frontTextures.push(null);
+        this.backTextures.push(null);
+        this.displayModes.push('pouch');
+      }
+    }
+
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
+    this.frontTextures[index]?.dispose();
+    this.backTextures[index]?.dispose();
 
-    this.frontTextures.forEach((t) => t.dispose());
-    this.backTextures.forEach((t) => t.dispose());
+    const fTex = new THREE.CanvasTexture(asset.frontCanvas);
+    fTex.colorSpace = THREE.SRGBColorSpace;
+    fTex.anisotropy = maxAniso;
 
-    this.frontTextures = assets.blends.map((b) => {
-      const t = new THREE.CanvasTexture(b.frontCanvas);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = maxAniso;
-      return t;
-    });
+    const bTex = new THREE.CanvasTexture(asset.backCanvas);
+    bTex.colorSpace = THREE.SRGBColorSpace;
+    bTex.anisotropy = maxAniso;
 
-    this.backTextures = assets.blends.map((b) => {
-      const t = new THREE.CanvasTexture(b.backCanvas);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = maxAniso;
-      return t;
+    this.frontTextures[index] = fTex;
+    this.backTextures[index] = bTex;
+    this.displayModes[index] = asset.displayMode === 'flat' ? 'flat' : 'pouch';
+  }
+
+  setAssets(assets: ProcessedAssets) {
+    this.initSlots(
+      assets.blends.length,
+      assets.blends.map((b) => b.displayMode || 'pouch')
+    );
+    assets.blends.forEach((b, i) => {
+      this.setBlendAsset(i, b);
     });
   }
 
@@ -275,14 +356,35 @@ export class ThreePackStage {
     bundle.recipeIndex = recipeIdx;
     bundle.slotDeltaK = slotDeltaK;
 
-    if (state.op <= 0.01 || this.frontTextures.length === 0) {
+    if (
+      state.op <= 0.01 ||
+      recipeIdx < 0 ||
+      recipeIdx >= this.frontTextures.length
+    ) {
       bundle.group.visible = false;
       bundle.shadowMesh.visible = false;
       return;
     }
 
-    const fTex = this.frontTextures[recipeIdx];
-    const bTex = this.backTextures[recipeIdx];
+    const mode: BlendDisplayMode =
+      this.displayModes[recipeIdx] === 'flat' ? 'flat' : 'pouch';
+    if (bundle.mode !== mode) {
+      bundle.mode = mode;
+      if (mode === 'flat') {
+        bundle.frontMesh.geometry = this.flatFrontGeo;
+        bundle.backMesh.geometry = this.flatBackGeo;
+        bundle.frontMat.clearcoat = 0.08;
+        bundle.backMat.clearcoat = 0.08;
+      } else {
+        bundle.frontMesh.geometry = this.pouchFrontGeo;
+        bundle.backMesh.geometry = this.pouchBackGeo;
+        bundle.frontMat.clearcoat = 0.25;
+        bundle.backMat.clearcoat = 0.25;
+      }
+    }
+
+    const fTex = this.frontTextures[recipeIdx] || this.fallbackTex;
+    const bTex = this.backTextures[recipeIdx] || this.fallbackTex;
     if (bundle.frontMat.map !== fTex) {
       bundle.frontMat.map = fTex;
       bundle.frontMat.needsUpdate = true;
@@ -292,8 +394,10 @@ export class ThreePackStage {
       bundle.backMat.needsUpdate = true;
     }
 
-    bundle.frontMat.opacity = state.op;
-    bundle.backMat.opacity = state.op;
+    const isPlaceholder = !this.frontTextures[recipeIdx];
+    const effectiveOp = isPlaceholder ? state.op * 0.45 : state.op;
+    bundle.frontMat.opacity = effectiveOp;
+    bundle.backMat.opacity = effectiveOp;
 
     const unitScale = state.h / POUCH_ASPECT;
     const gx = state.x - this.vw / 2;
@@ -308,7 +412,7 @@ export class ThreePackStage {
       (-state.rz * Math.PI) / 180
     );
 
-    const shadowOp = 0.5 * state.op * state.shadow;
+    const shadowOp = 0.5 * effectiveOp * state.shadow;
     if (shadowOp > 0.01) {
       const ryRad = (state.ry * Math.PI) / 180;
       const sxShadow = Math.max(0.3, Math.abs(Math.cos(ryRad)));
@@ -417,13 +521,16 @@ export class ThreePackStage {
     this.disposed = true;
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost, false);
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored, false);
-    this.frontGeo.dispose();
-    this.backGeo.dispose();
+    this.pouchFrontGeo.dispose();
+    this.pouchBackGeo.dispose();
+    this.flatFrontGeo.dispose();
+    this.flatBackGeo.dispose();
     this.shadowGeo.dispose();
     this.shadowTex.dispose();
+    this.fallbackTex.dispose();
     this.envRT.dispose();
-    this.frontTextures.forEach((t) => t.dispose());
-    this.backTextures.forEach((t) => t.dispose());
+    this.frontTextures.forEach((t) => t?.dispose());
+    this.backTextures.forEach((t) => t?.dispose());
     for (const b of [...this.pool, this.traveller]) {
       b.frontMat.dispose();
       b.backMat.dispose();

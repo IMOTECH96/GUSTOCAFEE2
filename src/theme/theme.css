@@ -19,6 +19,18 @@
   }
 }
 
+/* Empty showcase collection fallback centered inside hero */
+.hero-empty-state {
+  position: relative;
+  z-index: 10;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
 /* Fallback 2D hero pouch when WebGL is unavailable or context lost */
 .hero-webgl-fallback {
   display: none;

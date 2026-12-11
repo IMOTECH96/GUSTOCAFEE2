@@ -12,6 +12,7 @@ import {
   computeTravellerState,
   createStormSeeds,
   computeStormPiece,
+  getHeroArcPoolSlots,
   formatEuro,
   PACK_HS,
 } from './math';
@@ -117,6 +118,45 @@ test('storm seeds and piece transforms emit single outward wave', () => {
 
   const after = computeStormPiece(seeds[19], 1, 1440, 900);
   assert.equal(after.visible, false);
+});
+
+test('getHeroArcPoolSlots handles 0, 1, 2, 3, 5, and 10 products without duplication', () => {
+  assert.deepEqual(getHeroArcPoolSlots(0, 0, 0), []);
+  assert.deepEqual(getHeroArcPoolSlots(0, 0, 1), []);
+  assert.deepEqual(getHeroArcPoolSlots(-2.6, 0, 1, { isEntrance: true }), []);
+
+  const two = getHeroArcPoolSlots(0, 0, 2);
+  assert.equal(two.length, 1);
+  assert.equal(two[0].recipeIndex, 1);
+
+  const three = getHeroArcPoolSlots(0, 0, 3);
+  assert.equal(three.length, 2);
+  const threeIds = new Set(three.map((s) => s.recipeIndex));
+  assert.equal(threeIds.size, 2);
+  assert.equal(threeIds.has(0), false);
+
+  const five = getHeroArcPoolSlots(1, 1, 5);
+  assert.equal(five.length, 4);
+  const fiveIds = new Set(five.map((s) => s.recipeIndex));
+  assert.equal(fiveIds.size, 4);
+  assert.equal(fiveIds.has(1), false);
+
+  const ten = getHeroArcPoolSlots(0, 0, 10);
+  const tenIds = new Set(ten.map((s) => s.recipeIndex));
+  assert.equal(tenIds.size, ten.length);
+  assert.equal(tenIds.has(0), false);
+  assert.ok(ten.length >= 7 && ten.length <= 9);
+
+  // Entrance keeps distinct slots even with negative initial offset
+  const threeEntrance = getHeroArcPoolSlots(-2.6, 0, 3, { isEntrance: true });
+  assert.equal(threeEntrance.length, 2);
+  assert.equal(new Set(threeEntrance.map((s) => s.recipeIndex)).size, 2);
+});
+
+test('createStormSeeds respects arbitrary bitCount', () => {
+  const seeds = createStormSeeds(4, 20, 3);
+  assert.equal(seeds.length, 20);
+  assert.ok(seeds.every((s) => s.bitIndex >= 0 && s.bitIndex < 3));
 });
 
 test('formatEuro formats German Euro prices', () => {

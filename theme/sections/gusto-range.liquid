@@ -1,11 +1,79 @@
 {%- liquid
-  assign fallback_images = 'gusto-pouch-rossa.jpg,gusto-pouch-blu.jpg,gusto-pouch-superiore.jpg,gusto-pouch-arabica.jpg,gusto-pouch-classica.jpg' | split: ','
+  assign palette = '#ee9c7c,#9fb0e3,#e8c688,#eb9c5a,#c98c9b,#8ea896,#d69a6f,#b59fc9' | split: ','
+  assign range_col = settings.range_collection
+  assign range_limit = settings.range_limit | default: 8 | at_least: 1 | at_most: 16
+  assign range_count = 0
 -%}
+
+{%- capture range_buttons_html -%}
+  {%- if range_col != blank and range_col.products.size > 0 -%}
+    {%- for prod in range_col.products -%}
+      {%- if range_count >= range_limit -%}
+        {%- break -%}
+      {%- endif -%}
+      {%- liquid
+        assign bundle_ok = true
+        if prod.metafields.custom.gusto_bundle_eligible != blank and prod.metafields.custom.gusto_bundle_eligible.value == false
+          assign bundle_ok = false
+        endif
+        unless bundle_ok
+          continue
+        endunless
+
+        assign idx0 = range_count
+        assign pal_idx = idx0 | modulo: 8
+
+        assign disp_name = prod.title
+        if prod.metafields.custom.gusto_display_title != blank
+          assign custom_title = prod.metafields.custom.gusto_display_title.value | strip
+          if custom_title != blank
+            assign disp_name = custom_title
+          endif
+        endif
+        assign disp_name = disp_name | upcase
+
+        assign disp_color = palette[pal_idx]
+        if prod.metafields.custom.gusto_color != blank
+          assign custom_color = prod.metafields.custom.gusto_color.value | strip
+          if custom_color != blank
+            assign disp_color = custom_color
+          endif
+        endif
+
+        assign front_url = ''
+        if prod.metafields.custom.gusto_3d_front_image != blank
+          assign front_url = prod.metafields.custom.gusto_3d_front_image.value | image_url: width: 600
+        elsif prod.featured_image != blank
+          assign front_url = prod.featured_image | image_url: width: 600
+        endif
+      -%}
+      <button
+        type="button"
+        class="thumb-btn"
+        data-builder-thumb="{{ idx0 }}"
+        data-testid="builder-thumb-{{ idx0 }}"
+        aria-label="{{ disp_name | escape }} zum 3er-Paket hinzufügen"
+      >
+        <span class="thumb-square" style="background: {{ disp_color }};">
+          {%- if front_url != blank -%}
+            <img src="{{ front_url }}" alt="" width="494" height="762" class="thumb-pack" loading="lazy">
+          {%- else -%}
+            <span class="thumb-pack-placeholder disp">{{ disp_name | truncate: 10, '' | escape }}</span>
+          {%- endif -%}
+          <span class="thumb-count" hidden></span>
+        </span>
+        <span class="thumb-label">{{ disp_name | escape }}</span>
+      </button>
+      {%- assign range_count = range_count | plus: 1 -%}
+    {%- endfor -%}
+  {%- endif -%}
+{%- endcapture -%}
 
 <section
   id="range"
   data-testid="range-section"
   data-section-id="{{ section.id }}"
+  data-range-count="{{ range_count }}"
 >
   <div class="range-glow" style="--g: #eb9c5ab8;">
     <div class="slot-box" data-range-slot="0" style="left: 50.2%; top: 37%;">
@@ -43,53 +111,15 @@
         </span>
       </h2>
 
-      <div class="thumbs" role="group" aria-label="Sorten für das 3er-Paket wählen">
-        {%- for i in (1..5) -%}
-          {%- liquid
-            assign idx0 = i | minus: 1
-            assign k_prod = 'blend_' | append: i | append: '_product'
-            assign k_title = 'blend_' | append: i | append: '_title'
-            assign k_color = 'blend_' | append: i | append: '_color'
-            assign k_front = 'blend_' | append: i | append: '_front_image'
-            assign prod = settings[k_prod]
-
-            assign disp_name = settings[k_title]
-            if disp_name == blank and prod != blank
-              assign disp_name = prod.title | upcase
-            endif
-            if disp_name == blank
-              assign disp_name = 'SORTE ' | append: i
-            endif
-
-            assign disp_color = settings[k_color] | default: '#9fb0e3'
-            if prod != blank and prod.metafields.custom.gusto_color != blank
-              assign disp_color = prod.metafields.custom.gusto_color.value
-            endif
-
-            assign front_url = fallback_images[idx0] | asset_url
-            if settings[k_front] != blank
-              assign front_url = settings[k_front] | image_url: width: 600
-            elsif prod != blank and prod.metafields.custom.gusto_3d_front_image != blank
-              assign front_url = prod.metafields.custom.gusto_3d_front_image.value | image_url: width: 600
-            elsif prod != blank and prod.featured_image != blank
-              assign front_url = prod.featured_image | image_url: width: 600
-            endif
-          -%}
-          <button
-            type="button"
-            class="thumb-btn"
-            data-builder-thumb="{{ idx0 }}"
-            data-testid="builder-thumb-{{ idx0 }}"
-            aria-label="{{ disp_name | escape }} zum 3er-Paket hinzufügen"
-          >
-            <span class="thumb-square" style="background: {{ disp_color }};">
-              <img src="{{ front_url }}" alt="" width="494" height="762" class="thumb-pack" loading="lazy">
-              <span class="thumb-count" hidden></span>
-            </span>
-            <span class="thumb-label">{{ disp_name | escape }}</span>
-          </button>
-        {%- endfor -%}
-      </div>
+      {%- if range_count > 0 -%}
+        <div class="thumbs" role="group" aria-label="Sorten für das 3er-Paket wählen">
+          {{ range_buttons_html }}
+        </div>
+      {%- else -%}
+        <div class="mt-6 max-w-md rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-xs text-[#f8f2ea]/80" data-testid="range-empty-state">
+          Keine 3er-Pack-Sorten gewählt. Bitte eine passende Kollektion unter Theme-Einstellungen &rarr; Startseiten-Sortiment hinterlegen.
+        </div>
+      {%- endif -%}
 
       <div data-range-error class="gusto-inline-error mt-4 max-w-md rounded-xl px-4 py-2.5 text-xs font-medium" role="alert" hidden></div>
 
@@ -110,7 +140,7 @@
   "settings": [
     {
       "type": "paragraph",
-      "content": "Der Button zeigt immer die echte Preissumme der 3 gewählten Shopify-Varianten an. Echte Paketpreise oder Mengenrabatte richten Sie im Shopify-Admin entweder über 'Rabatte -> Automatische Rabatte' (werden im Warenkorb & Checkout automatisch berechnet) oder über 'Shopify Bundles' ein."
+      "content": "Verwendet die separate 3er-Pack-Kollektion aus den Theme-Einstellungen (Standard: bis zu 16 Sorten; Produkte mit Metafeld custom.gusto_bundle_eligible = false werden automatisch ausgeschlossen). Der Button summiert immer echte Shopify-Variantenpreise."
     },
     {
       "type": "text",

@@ -2,7 +2,7 @@
   {
     "name": "theme_info",
     "theme_name": "Gusto Caffè 3D OS 2.0",
-    "theme_version": "1.0.0",
+    "theme_version": "1.1.0",
     "theme_author": "Gusto Caffè",
     "theme_documentation_url": "https://www.gustocaffe.de",
     "theme_support_url": "https://www.gustocaffe.de"
@@ -42,336 +42,59 @@
     ]
   },
   {
-    "name": "3D Sorten (5 Hauptmischungen)",
+    "name": "Startseiten-Sortiment",
     "settings": [
       {
         "type": "paragraph",
-        "content": "Verknüpfen Sie hier die 5 Hauptprodukte für das 3D-Karussell, den Story-Bereich, die Shop-Karten und den 3er-Pack-Konfigurator. Optional können Sie die Metafelder custom.gusto_color, custom.gusto_roast_subtitle, custom.gusto_ingredients, custom.gusto_3d_front_image, custom.gusto_3d_back_image, custom.gusto_1kg_variant_id und custom.gusto_barcode am Produkt pflegen."
+        "content": "Produkte, Reihenfolge, Titel, Preise, Varianten und Bilder kommen direkt aus den gewählten Shopify-Kollektionen. Optionale Produkt-Metafelder: custom.gusto_color (HEX), custom.gusto_display_title, custom.gusto_display_mode (pouch/flat), custom.gusto_flat_card (true/false), custom.gusto_3d_front_image, custom.gusto_3d_back_image, custom.gusto_cutout_bg, custom.gusto_roast_subtitle, custom.gusto_ingredients, custom.gusto_analysis, custom.gusto_weight_label, custom.gusto_1kg_variant_id, custom.gusto_barcode, custom.gusto_bundle_eligible."
       },
       {
-        "type": "header",
-        "content": "Sorte 01"
+        "type": "collection",
+        "id": "showcase_collection",
+        "label": "Startseiten-Kollektion (3D Hero & Shop)",
+        "info": "Steuert die Produkte im Hero-Karussell, in der Röstungs-Story und im Shop-Grid. Reihenfolge über Kollektion-Sortierung festlegen."
       },
       {
-        "type": "product",
-        "id": "blend_1_product",
-        "label": "Shopify-Produkt (Sorte 01)"
+        "type": "range",
+        "id": "showcase_limit",
+        "min": 1,
+        "max": 24,
+        "step": 1,
+        "label": "Maximale Produktanzahl (Hero & Shop)",
+        "info": "Empfohlen: 1 bis 12 Produkte für flüssige mobile Darstellung.",
+        "default": 10
       },
       {
-        "type": "text",
-        "id": "blend_1_variant_id",
-        "label": "Optionale exakte Varianten-ID (z. B. 1 kg Variante)"
+        "type": "select",
+        "id": "showcase_default_display_mode",
+        "label": "Standard-Produktdarstellung",
+        "info": "Einzelne Produkte können über Metafeld custom.gusto_display_mode ('flat'/'pouch') oder Tag 'gusto-2d' überschrieben werden.",
+        "options": [
+          {
+            "value": "pouch",
+            "label": "3D Kaffeebeutel-Geometrie"
+          },
+          {
+            "value": "flat",
+            "label": "Normales Produktbild (2D)"
+          }
+        ],
+        "default": "pouch"
       },
       {
-        "type": "text",
-        "id": "blend_1_title",
-        "label": "Anzeigename 3D/Karte",
-        "default": "BORBONE ROSSA"
+        "type": "collection",
+        "id": "range_collection",
+        "label": "3er-Pack Kollektion (separat)",
+        "info": "Nur Produkte aus dieser Kollektion erscheinen im 3er-Pack Konfigurator (z. B. ohne Maschinen oder Zubehör)."
       },
       {
-        "type": "color",
-        "id": "blend_1_color",
-        "label": "Hintergrundfarbe",
-        "default": "#ee9c7c"
-      },
-      {
-        "type": "image_picker",
-        "id": "blend_1_front_image",
-        "label": "3D Frontbild (optional, sonst Produktbild)"
-      },
-      {
-        "type": "image_picker",
-        "id": "blend_1_back_image",
-        "label": "Freigegebenes Rückseitenbild (optional)"
-      },
-      {
-        "type": "checkbox",
-        "id": "blend_1_cutout_bg",
-        "label": "Hellen Studio-Hintergrund automatisch freistellen",
-        "default": true
-      },
-      {
-        "type": "text",
-        "id": "blend_1_roast_subtitle",
-        "label": "Untertitel Röstung",
-        "default": "GRAN BAR · LINEA BAR NAPOLI"
-      },
-      {
-        "type": "textarea",
-        "id": "blend_1_ingredients",
-        "label": "Aromanoten & Herkunft",
-        "default": "Kräftige neapolitanische Bar-Mischung (Miscela Rossa), dunkler Kakao, Röstnoten & dichte Crema."
-      },
-      {
-        "type": "textarea",
-        "id": "blend_1_analysis",
-        "label": "Röstprofil-Zeilen (Label|Wert|bold pro Zeile)",
-        "default": "Intensität|9 / 10|bold\nRöstung|Dunkel|bold\nArabica / Robusta|40% / 60%\nSäure|Gering\nKörper|Voll & Würzig\nCrema|Dicht & Samtig\nSystem|Siebträger / Vollaut."
-      },
-      {
-        "type": "text",
-        "id": "blend_1_barcode",
-        "label": "Optional: bestätigte GTIN/EAN (sonst ausgeblendet)"
-      },
-      {
-        "type": "header",
-        "content": "Sorte 02 (Start-Sorte)"
-      },
-      {
-        "type": "product",
-        "id": "blend_2_product",
-        "label": "Shopify-Produkt (Sorte 02)"
-      },
-      {
-        "type": "text",
-        "id": "blend_2_variant_id",
-        "label": "Optionale exakte Varianten-ID (z. B. 1 kg Variante)"
-      },
-      {
-        "type": "text",
-        "id": "blend_2_title",
-        "label": "Anzeigename 3D/Karte",
-        "default": "BORBONE BLU"
-      },
-      {
-        "type": "color",
-        "id": "blend_2_color",
-        "label": "Hintergrundfarbe",
-        "default": "#9fb0e3"
-      },
-      {
-        "type": "image_picker",
-        "id": "blend_2_front_image",
-        "label": "3D Frontbild (optional)"
-      },
-      {
-        "type": "image_picker",
-        "id": "blend_2_back_image",
-        "label": "Freigegebenes Rückseitenbild (optional)"
-      },
-      {
-        "type": "checkbox",
-        "id": "blend_2_cutout_bg",
-        "label": "Hellen Studio-Hintergrund automatisch freistellen",
-        "default": true
-      },
-      {
-        "type": "text",
-        "id": "blend_2_roast_subtitle",
-        "label": "Untertitel Röstung",
-        "default": "GRAN BAR · LINEA BAR NAPOLI"
-      },
-      {
-        "type": "textarea",
-        "id": "blend_2_ingredients",
-        "label": "Aromanoten & Herkunft",
-        "default": "Die beliebte Linea Bar Mischung (60% Arabica / 40% Robusta): ausgewogen, samtige Crema & feine Kakaonoten."
-      },
-      {
-        "type": "textarea",
-        "id": "blend_2_analysis",
-        "label": "Röstprofil-Zeilen (Label|Wert|bold pro Zeile)",
-        "default": "Intensität|8 / 10|bold\nRöstung|Mittel-Dunkel|bold\nArabica / Robusta|60% / 40%\nSäure|Ausgewogen\nKörper|Samtig & Rund\nCrema|Goldbraun & Stabil\nSystem|Espresso / Vollaut."
-      },
-      {
-        "type": "text",
-        "id": "blend_2_barcode",
-        "label": "Optional: bestätigte GTIN/EAN (sonst ausgeblendet)"
-      },
-      {
-        "type": "header",
-        "content": "Sorte 03"
-      },
-      {
-        "type": "product",
-        "id": "blend_3_product",
-        "label": "Shopify-Produkt (Sorte 03)"
-      },
-      {
-        "type": "text",
-        "id": "blend_3_variant_id",
-        "label": "Optionale exakte Varianten-ID (z. B. 1 kg Variante)"
-      },
-      {
-        "type": "text",
-        "id": "blend_3_title",
-        "label": "Anzeigename 3D/Karte",
-        "default": "CREMA SUPERIORE"
-      },
-      {
-        "type": "color",
-        "id": "blend_3_color",
-        "label": "Hintergrundfarbe",
-        "default": "#e8c688"
-      },
-      {
-        "type": "image_picker",
-        "id": "blend_3_front_image",
-        "label": "3D Frontbild (optional)"
-      },
-      {
-        "type": "image_picker",
-        "id": "blend_3_back_image",
-        "label": "Freigegebenes Rückseitenbild (optional)"
-      },
-      {
-        "type": "checkbox",
-        "id": "blend_3_cutout_bg",
-        "label": "Hellen Studio-Hintergrund automatisch freistellen",
-        "default": true
-      },
-      {
-        "type": "text",
-        "id": "blend_3_roast_subtitle",
-        "label": "Untertitel Röstung",
-        "default": "SELECTION · 80% ARABICA / 20% ROBUSTA"
-      },
-      {
-        "type": "textarea",
-        "id": "blend_3_ingredients",
-        "label": "Aromanoten & Herkunft",
-        "default": "Caffè Borbone Selection (80% Arabica / 20% Robusta): reichhaltig, cremig, Noten von Honig, Haselnuss & zarter Schokolade."
-      },
-      {
-        "type": "textarea",
-        "id": "blend_3_analysis",
-        "label": "Röstprofil-Zeilen (Label|Wert|bold pro Zeile)",
-        "default": "Intensität|7 / 10|bold\nRöstung|Mittel|bold\nArabica / Robusta|80% / 20%\nSäure|Mild & Fein\nKörper|Aromatisch & Cremig\nCrema|Dicht & Goldbraun\nSystem|Siebträger / Vollaut."
-      },
-      {
-        "type": "text",
-        "id": "blend_3_barcode",
-        "label": "Optional: bestätigte GTIN/EAN (sonst ausgeblendet)"
-      },
-      {
-        "type": "header",
-        "content": "Sorte 04"
-      },
-      {
-        "type": "product",
-        "id": "blend_4_product",
-        "label": "Shopify-Produkt (Sorte 04)"
-      },
-      {
-        "type": "text",
-        "id": "blend_4_variant_id",
-        "label": "Optionale exakte Varianten-ID (z. B. 1 kg Variante)"
-      },
-      {
-        "type": "text",
-        "id": "blend_4_title",
-        "label": "Anzeigename 3D/Karte",
-        "default": "CENTO ARABICA"
-      },
-      {
-        "type": "color",
-        "id": "blend_4_color",
-        "label": "Hintergrundfarbe",
-        "default": "#eb9c5a"
-      },
-      {
-        "type": "image_picker",
-        "id": "blend_4_front_image",
-        "label": "3D Frontbild (optional)"
-      },
-      {
-        "type": "image_picker",
-        "id": "blend_4_back_image",
-        "label": "Freigegebenes Rückseitenbild (optional)"
-      },
-      {
-        "type": "checkbox",
-        "id": "blend_4_cutout_bg",
-        "label": "Hellen Studio-Hintergrund automatisch freistellen",
-        "default": true
-      },
-      {
-        "type": "text",
-        "id": "blend_4_roast_subtitle",
-        "label": "Untertitel Röstung",
-        "default": "SELECTION · 100% ARABICA"
-      },
-      {
-        "type": "textarea",
-        "id": "blend_4_ingredients",
-        "label": "Aromanoten & Herkunft",
-        "default": "100% erlesene Arabica-Bohnen (Caffè Borbone Selection): aromatisch, verfeinert, blumige Noten & elegante Fruchtsäure."
-      },
-      {
-        "type": "textarea",
-        "id": "blend_4_analysis",
-        "label": "Röstprofil-Zeilen (Label|Wert|bold pro Zeile)",
-        "default": "Intensität|6 / 10|bold\nRöstung|Hell-Mittel|bold\nArabica / Robusta|100% / 0%\nSäure|Fein & Fruchtig\nKörper|Elegant & Klar\nCrema|Zart & Aromatisch\nSystem|Espresso / Filter"
-      },
-      {
-        "type": "text",
-        "id": "blend_4_barcode",
-        "label": "Optional: bestätigte GTIN/EAN (sonst ausgeblendet)"
-      },
-      {
-        "type": "header",
-        "content": "Sorte 05"
-      },
-      {
-        "type": "product",
-        "id": "blend_5_product",
-        "label": "Shopify-Produkt (Sorte 05)"
-      },
-      {
-        "type": "text",
-        "id": "blend_5_variant_id",
-        "label": "Optionale exakte Varianten-ID (z. B. 1 kg Variante)"
-      },
-      {
-        "type": "text",
-        "id": "blend_5_title",
-        "label": "Anzeigename 3D/Karte",
-        "default": "CREMA CLASSICA"
-      },
-      {
-        "type": "color",
-        "id": "blend_5_color",
-        "label": "Hintergrundfarbe",
-        "default": "#c98c9b"
-      },
-      {
-        "type": "image_picker",
-        "id": "blend_5_front_image",
-        "label": "3D Frontbild (optional)"
-      },
-      {
-        "type": "image_picker",
-        "id": "blend_5_back_image",
-        "label": "Freigegebenes Rückseitenbild (optional)"
-      },
-      {
-        "type": "checkbox",
-        "id": "blend_5_cutout_bg",
-        "label": "Hellen Studio-Hintergrund automatisch freistellen",
-        "default": true
-      },
-      {
-        "type": "text",
-        "id": "blend_5_roast_subtitle",
-        "label": "Untertitel Röstung",
-        "default": "SELECTION · 50% ARABICA / 50% ROBUSTA"
-      },
-      {
-        "type": "textarea",
-        "id": "blend_5_ingredients",
-        "label": "Aromanoten & Herkunft",
-        "default": "50% Arabica & 50% Robusta (Caffè Borbone Selection): perfekt ausbalanciert mit samtiger Crema & klassischem Espresso-Körper."
-      },
-      {
-        "type": "textarea",
-        "id": "blend_5_analysis",
-        "label": "Röstprofil-Zeilen (Label|Wert|bold pro Zeile)",
-        "default": "Intensität|8 / 10|bold\nRöstung|Mittel-Dunkel|bold\nArabica / Robusta|50% / 50%\nSäure|Harmonisch\nKörper|Ausgewogen & Voll\nCrema|Haselnussbraun\nSystem|Siebträger / Moka"
-      },
-      {
-        "type": "text",
-        "id": "blend_5_barcode",
-        "label": "Optional: bestätigte GTIN/EAN (sonst ausgeblendet)"
+        "type": "range",
+        "id": "range_limit",
+        "min": 1,
+        "max": 16,
+        "step": 1,
+        "label": "Maximale Sorten im 3er-Pack",
+        "default": 8
       }
     ]
   },
@@ -380,58 +103,25 @@
     "settings": [
       {
         "type": "paragraph",
-        "content": "Wählen Sie die Shopify-Collections für die Kategorien im Katalog-Modal. Unbelegte Felder werden automatisch ausgeblendet."
+        "content": "Wählen Sie beliebig viele Shopify-Kollektionen (bis zu 50) für das Katalog-Modal. Alle Produkte jeder Kollektion werden vollständig über Seiten ('Mehr Produkte laden') nachgeladen."
       },
       {
-        "type": "collection",
-        "id": "catalog_collection_1",
-        "label": "Kategorie 1 (Standard: Alle)"
+        "type": "collection_list",
+        "id": "catalog_collections",
+        "limit": 50,
+        "label": "Kategorien / Kollektionen"
       },
       {
-        "type": "text",
-        "id": "catalog_label_1",
-        "label": "Tab-Bezeichnung 1",
-        "default": "Sortiment"
-      },
-      {
-        "type": "collection",
-        "id": "catalog_collection_2",
-        "label": "Kategorie 2 (z. B. Bohnenkaffee)"
+        "type": "checkbox",
+        "id": "catalog_include_all_tab",
+        "label": "Tab 'Alle Produkte' anzeigen",
+        "default": true
       },
       {
         "type": "text",
-        "id": "catalog_label_2",
-        "label": "Tab-Bezeichnung 2"
-      },
-      {
-        "type": "collection",
-        "id": "catalog_collection_3",
-        "label": "Kategorie 3 (z. B. Kaffeepads)"
-      },
-      {
-        "type": "text",
-        "id": "catalog_label_3",
-        "label": "Tab-Bezeichnung 3"
-      },
-      {
-        "type": "collection",
-        "id": "catalog_collection_4",
-        "label": "Kategorie 4 (z. B. Kapseln)"
-      },
-      {
-        "type": "text",
-        "id": "catalog_label_4",
-        "label": "Tab-Bezeichnung 4"
-      },
-      {
-        "type": "collection",
-        "id": "catalog_collection_5",
-        "label": "Kategorie 5 (z. B. Kaffeemaschinen)"
-      },
-      {
-        "type": "text",
-        "id": "catalog_label_5",
-        "label": "Tab-Bezeichnung 5"
+        "id": "catalog_all_tab_label",
+        "label": "Titel für Tab 'Alle Produkte'",
+        "default": "Alle Produkte"
       }
     ]
   },

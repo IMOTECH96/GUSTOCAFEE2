@@ -1,28 +1,39 @@
+{%- liquid
+  assign picked_cols = settings.catalog_collections
+  assign include_all = settings.catalog_include_all_tab | default: true, allow_false: true
+  assign all_label = settings.catalog_all_tab_label | default: 'Alle Produkte'
+  assign all_count = collections.all.products_count | default: 0
+  assign has_picked = false
+  if picked_cols != blank and picked_cols.size > 0
+    assign has_picked = true
+  endif
+-%}
+
 <script type="application/json" id="gusto-catalog-data">
 {
   "collections": [
     {%- assign emitted_any = false -%}
-    {%- for i in (1..5) -%}
-      {%- assign k_col = 'catalog_collection_' | append: i -%}
-      {%- assign k_lbl = 'catalog_label_' | append: i -%}
-      {%- assign col = settings[k_col] -%}
-      {%- if col != blank -%}
-        {%- if emitted_any -%},{%- endif -%}
-        {%- assign emitted_any = true -%}
-        {
-          "handle": {{ col.handle | json }},
-          "title": {{ settings[k_lbl] | default: col.title | json }},
-          "productsCount": {{ col.products_count | json }}
-        }
-      {%- endif -%}
-    {%- endfor -%}
-    {%- unless emitted_any -%}
+    {%- if has_picked -%}
+      {%- for col in picked_cols -%}
+        {%- if col != blank -%}
+          {%- if emitted_any -%},{%- endif -%}
+          {%- assign emitted_any = true -%}
+          {
+            "handle": {{ col.handle | json }},
+            "title": {{ col.title | json }},
+            "productsCount": {{ col.products_count | default: 0 | json }}
+          }
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+    {%- if include_all or emitted_any == false -%}
+      {%- if emitted_any -%},{%- endif -%}
       {
         "handle": "all",
-        "title": {{ settings.catalog_label_1 | default: 'Sortiment' | json }},
-        "productsCount": {{ collections.all.products_count | default: 0 | json }}
+        "title": {{ all_label | json }},
+        "productsCount": {{ all_count | json }}
       }
-    {%- endunless -%}
+    {%- endif -%}
   ]
 }
 </script>
@@ -69,35 +80,34 @@
 
     <div class="flex flex-col gap-3 border-b border-black/10 bg-white/45 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Produktkategorien">
-        {%- assign tab_emitted = false -%}
-        {%- for i in (1..5) -%}
-          {%- assign k_col = 'catalog_collection_' | append: i -%}
-          {%- assign k_lbl = 'catalog_label_' | append: i -%}
-          {%- assign col = settings[k_col] -%}
-          {%- if col != blank -%}
-            {%- assign tab_emitted = true -%}
-            <button
-              type="button"
-              role="tab"
-              data-catalog-tab="{{ col.handle }}"
-              aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"
-              class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors border border-black/10 bg-white/80 text-[#1d1a22] hover:bg-white"
-            >
-              {{ settings[k_lbl] | default: col.title }}
-            </button>
-          {%- endif -%}
-        {%- endfor -%}
-        {%- unless tab_emitted -%}
+        {%- assign tab_selected = false -%}
+        {%- if has_picked -%}
+          {%- for col in picked_cols -%}
+            {%- if col != blank -%}
+              <button
+                type="button"
+                role="tab"
+                data-catalog-tab="{{ col.handle }}"
+                aria-selected="{% if tab_selected == false %}true{% else %}false{% endif %}"
+                class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors {% if tab_selected == false %}bg-[#1d1a22] text-[#f8f2ea]{% else %}border border-black/10 bg-white/80 text-[#1d1a22] hover:bg-white{% endif %}"
+              >
+                {{ col.title }}
+              </button>
+              {%- assign tab_selected = true -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
+        {%- if include_all or tab_selected == false -%}
           <button
             type="button"
             role="tab"
             data-catalog-tab="all"
-            aria-selected="true"
-            class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors bg-[#1d1a22] text-[#f8f2ea]"
+            aria-selected="{% if tab_selected == false %}true{% else %}false{% endif %}"
+            class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors {% if tab_selected == false %}bg-[#1d1a22] text-[#f8f2ea]{% else %}border border-black/10 bg-white/80 text-[#1d1a22] hover:bg-white{% endif %}"
           >
-            {{ settings.catalog_label_1 | default: 'Sortiment' }}
+            {{ all_label }}
           </button>
-        {%- endunless -%}
+        {%- endif -%}
       </div>
 
       <label class="relative flex w-full items-center sm:w-64">

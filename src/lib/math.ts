@@ -225,6 +225,83 @@ export function computeTravellerState(
   return { state, p1, p3 };
 }
 
+export interface HeroArcSlotSpec {
+  j: number;
+  recipeIndex: number;
+  deltaK: number;
+  edgeOpacity: number;
+}
+
+/**
+ * Computes hero carousel arc pool slots around `pos` / `target` without duplicating
+ * products when `blendCount` is small (e.g. 0, 1, 2, 3, 5) and capping visible slots to the arc window when `blendCount` is large (e.g. 10+).
+ */
+export function getHeroArcPoolSlots(
+  pos: number,
+  target: number,
+  blendCount: number,
+  options: { isEntrance?: boolean } = {}
+): HeroArcSlotSpec[] {
+  if (blendCount <= 1) return [];
+
+  const n = blendCount;
+  const jT = Math.round(target);
+  const activeRecipe = ((jT % n) + n) % n;
+  const slots: HeroArcSlotSpec[] = [];
+
+  if (options.isEntrance) {
+    const used = new Set<number>([activeRecipe]);
+    const halfSpan = Math.min(4, Math.floor(n / 2));
+    const candidates: number[] = [];
+    for (let offset = 1; offset <= halfSpan; offset++) {
+      candidates.push(jT - offset, jT + offset);
+    }
+    for (const j of candidates) {
+      const recipeIndex = ((j % n) + n) % n;
+      if (used.has(recipeIndex)) continue;
+      used.add(recipeIndex);
+      slots.push({
+        j,
+        recipeIndex,
+        deltaK: j - jT,
+        edgeOpacity: 1,
+      });
+    }
+    return slots;
+  }
+
+  for (let r = 0; r < n; r++) {
+    if (r === activeRecipe) continue;
+    // Shortest signed angular distance from current `pos` on the circular track
+    let k = (((r - pos) % n) + n) % n;
+    if (k > n / 2) {
+      k -= n;
+    }
+    if (Math.abs(k) > 4.2) continue;
+
+    // Fade gently near wrap seam for compact carousels (n >= 3) so packs don't pop across sides
+    let edgeOpacity = 1;
+    if (n >= 3 && n < 9) {
+      const seam = n / 2;
+      const fadeBand = 0.35;
+      if (Math.abs(k) > seam - fadeBand) {
+        edgeOpacity = clamp((seam - Math.abs(k)) / fadeBand, 0, 1);
+      }
+    }
+
+    const j = Math.round(pos + k);
+    slots.push({
+      j,
+      recipeIndex: r,
+      deltaK: j - jT,
+      edgeOpacity,
+    });
+  }
+
+  slots.sort((a, b) => Math.abs(a.j - pos) - Math.abs(b.j - pos));
+  return slots;
+}
+
 export interface StormPieceTransform {
   visible: boolean;
   x: number;
@@ -243,9 +320,15 @@ export interface StormSeed {
   bitIndex: number;
 }
 
-export function createStormSeeds(activeBitIndex: number, count = 20): StormSeed[] {
+export function createStormSeeds(
+  activeBitIndex: number,
+  count = 20,
+  bitCount = 5
+): StormSeed[] {
+  const safeBitCount = Math.max(1, bitCount);
+  const safeActive = ((activeBitIndex % safeBitCount) + safeBitCount) % safeBitCount;
   // Deterministic PRNG for stable, reproducible storm wave
-  let s = 1337 + activeBitIndex * 97;
+  let s = 1337 + safeActive * 97;
   const rand = () => {
     s = (s * 1664525 + 1013904223) >>> 0;
     return s / 4294967296;
@@ -257,7 +340,7 @@ export function createStormSeeds(activeBitIndex: number, count = 20): StormSeed[
     const spinDeg = (rand() > 0.5 ? 1 : -1) * (240 + rand() * 120);
     const sizeFactor = 0.7 + rand() * 0.7;
     const useActive = rand() < 0.7;
-    const bitIndex = useActive ? activeBitIndex : Math.floor(rand() * 5);
+    const bitIndex = useActive ? safeActive : Math.floor(rand() * safeBitCount);
     seeds.push({ angle, phase, spinDeg, sizeFactor, bitIndex });
   }
   return seeds;
